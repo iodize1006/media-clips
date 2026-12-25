@@ -1,0 +1,2007 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121417">
+<title>Media Clips Admin settings</title>
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<!-- /admin (Admin settings). Four sections, top to bottom:
+     Background tasks, User management, Server settings, Diagnostics. Rows
+     with the name and description on the left and the value on the right;
+     every change is saved at once. -->
+<style>
+  /* Same tokens as index.html */
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --text: #16181c; --muted: #6b6f76; --line: #e1e1dc;
+    --accent: #e5a00d; --accent-ink: #1a1300; --accent-text: #8a5f00; --danger: #b3261e;
+    --ok: #2e8b57; --ok-ink: #ffffff; --rec: #8a8f96; --raise: #ececea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121417; --card: #1b1e23; --text: #eceef1; --muted: #9aa0a8; --line: #2a2e35;
+      --accent: #e5a00d; --accent-ink: #1a1300; --accent-text: #f0b43a; --danger: #ff6b5e;
+      --ok: #3fbf74; --ok-ink: #04140a; --rec: #7d838c; --raise: #262a31;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  /* One column; on wide screens centred at 560 px, like the Done screen. */
+  main { max-width: 480px; margin: 0 auto; padding: 0 16px calc(28px + env(safe-area-inset-bottom)); }
+  @media (min-width: 720px) { main { max-width: 560px; } }
+  .back { display: inline-block; padding: 12px 0 8px; color: var(--accent-text); text-decoration: none; font-weight: 600; }
+  h1 { font-size: 20px; margin: 4px 0 10px; }
+  .msg { margin: 10px 0; padding: 12px; border-radius: 10px; background: var(--card); color: var(--muted); }
+  .msg.err { color: var(--danger); }
+  .msg.tau b { display: block; margin-bottom: 2px; }
+  .dots { display: inline-flex; gap: 3px; margin-left: 5px; vertical-align: middle; }
+  .dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .25; animation: dot 1.2s ease-in-out infinite; }
+  .dots i:nth-child(2) { animation-delay: .2s; }
+  .dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7; } }
+
+  /* Sections and fold cards: the heading is the button; open state remembered per browser. */
+  section + section { margin-top: 18px; padding-top: 4px; border-top: 1px solid var(--line); }
+  .fold-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px;
+              padding: 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+  .fold-btn::after { content: ""; flex: none; width: 8px; height: 8px; margin-right: 4px; border: solid var(--muted);
+                     border-width: 0 2px 2px 0; transform: rotate(45deg) translateY(-2px); transition: transform .15s; }
+  .fold-btn[aria-expanded="false"]::after { transform: rotate(-45deg); }
+  .fold-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  @media (prefers-reduced-motion: reduce) { .fold-btn::after { transition: none; } }
+  .fold-btn .lead { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  h2 { font-size: 17px; margin: 10px 0 2px; }
+  .badge-s { font-size: 13px; font-weight: 600; color: var(--accent-text); }
+  .intro { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  .card { margin: 0 0 10px; padding: 12px; background: var(--card); border-radius: 12px; }
+  .card.rows { padding: 0 12px; }
+  .card.foldcard { padding: 0 12px; }
+  .card.foldcard > h3 { margin: 0; font-size: 16px; font-weight: 600; }
+  .card.foldcard > h3 .fold-btn { min-height: 52px; }
+  .card.foldcard > .body { padding: 2px 0 12px; border-top: 1px solid var(--line); }
+  .count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px; font-size: 12px; font-weight: 700;
+           border-radius: 11px; background: var(--line); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .count.hot { background: var(--accent); color: var(--accent-ink); }
+  .grp { margin: 14px 0 6px; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .grp + .intro { margin-top: -2px; }
+  .foot { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+  /* Inline code (footer, descriptions): monospace in a faint box, so names and paths read as literal text. */
+  .foot code, .desc code { font: 12px ui-monospace, "Cascadia Mono", monospace; padding: 1px 5px; border-radius: 4px;
+    background: var(--line); color: var(--text); overflow-wrap: anywhere; }
+  .meta { margin: 4px 0 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .meta b { color: var(--text); font-weight: 600; }
+  .err-line { margin: 6px 0 0; font-size: 13px; color: var(--danger); }
+  .err-line:empty { display: none; }
+
+  /* Status card: two tasks, each with a state dot */
+  .task { padding: 2px 0 0; }
+  .task + .task { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .task-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .task-top .lead { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .task-top .pct { flex: none; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.live { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+  .dot.pause { background: transparent; border: 2px solid var(--muted); }
+  .dot.ok { background: var(--ok); }
+  .dot.bad { background: var(--danger); }
+  .task-top .r { flex: none; display: flex; align-items: center; position: relative; font-weight: 400; }
+  /* Set up card: first-run questions, one row each */
+  .setup { margin-bottom: 18px; padding: 4px 12px 2px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+  .setup > h2 { margin: 10px 0 2px; font-size: 18px; }
+  .setup .srow { padding: 12px 0 14px; }
+  .setup .srow + .srow { border-top: 1px solid var(--line); }
+  .setup .name { font-weight: 600; }
+  .setup .desc { margin-top: 2px; font-size: 13px; color: var(--muted); }
+  .setup .rec { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+  .setup .strong-line { margin-top: 6px; }
+  .setup .btns { margin-top: 10px; }
+  .bar { height: 4px; margin: 8px 0 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .bar.dim i { opacity: .45; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 0; }
+  .stats.four { grid-template-columns: repeat(4, 1fr); }
+  .stats div { min-width: 0; }
+  .stats dt { font-size: 12px; color: var(--muted); }
+  .stats dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stats dd.err { color: var(--danger); }
+  /* A count with something to act on opens its list. */
+  .stat-tap { all: unset; cursor: pointer; display: inline-flex; align-items: baseline; gap: 4px; min-height: 32px; }
+  .stat-tap::after { content: "›"; font-size: 15px; font-weight: 400; color: var(--muted); }
+  .stat-tap[aria-expanded="true"]::after { content: "⌄"; }
+  .ls-list { margin-top: 6px; border-top: 1px solid var(--line); }
+  .stat-tap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .upnext { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .upnext .sh { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .upnext ol { margin: 2px 0 0; padding: 0 0 0 20px; font-size: 14px; }
+  .upnext li::marker { color: var(--muted); }
+  .upnext .un-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
+  .upnext .un-row span { min-width: 0; overflow-wrap: anywhere; }
+  .upnext .un-row .un-why { flex: none; font-size: 12px; color: var(--muted); }
+  .x-btn { flex: none; width: 40px; height: 40px; font: inherit; font-size: 15px; color: var(--muted); background: none;
+           border: 0; border-radius: 20px; cursor: pointer; }
+  .x-btn:hover { background: var(--bg); color: var(--text); }
+  .acts { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .acts:empty { display: none; }
+  .need ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+  .need small { color: var(--muted); }
+  .disagree { margin: 6px 0 0; padding: 0 0 0 18px; font-size: 13px; }
+  .disagree li { margin: 4px 0; }
+  .disagree small { display: block; color: var(--muted); }
+
+  /* Buttons */
+  .linkbtn { background: none; border: 0; color: var(--accent-text); font: inherit; font-size: 14px; font-weight: 600;
+             padding: 4px 0; min-height: 36px; cursor: pointer; text-align: left; }
+  .linkbtn:disabled { opacity: .5; cursor: default; }
+  .linkbtn:focus-visible, .gbtn:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  .gbtn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; font: inherit; font-size: 14px;
+          font-weight: 600; color: var(--text); text-decoration: none; text-align: center; background: none; border: 1px solid var(--line);
+          border-radius: 10px; cursor: pointer; }
+  .gbtn:disabled { opacity: .5; cursor: default; }
+  .gbtn.danger { color: var(--danger); }
+  .gbtn.wide { display: flex; width: 100%; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; font: inherit; font-size: 14px;
+         font-weight: 600; cursor: pointer; color: var(--accent-ink); background: var(--accent); border: 1px solid var(--accent); border-radius: 10px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .btns > * { flex: 1 1 auto; }
+
+  /* Setting rows: name and description left, value right */
+  .row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 12px 0; }
+  .row + .row, .row + .rowx, .rowx + .row { border-top: 1px solid var(--line); }
+  .row .l { min-width: 0; flex: 1; }
+  .row .name { font-weight: 600; }
+  .row .desc { margin-top: 2px; font-size: 13px; color: var(--muted); }
+  .row .desc b { color: var(--text); }
+  .row .rec { margin-top: 3px; font-size: 12px; color: var(--rec); }
+  .row .r { flex: none; display: flex; align-items: center; gap: 8px; padding-top: 1px; position: relative; }
+  .row.dimrow .name { color: var(--muted); }
+  .rowx { padding: 12px 0; }
+  .val { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px 0 12px; font: inherit; font-size: 15px; font-weight: 600;
+         font-variant-numeric: tabular-nums; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+  .val::after { content: "▾"; font-size: 10px; color: var(--muted); }
+  .val.dim { color: var(--muted); }
+  .val:disabled { cursor: default; opacity: .6; }
+  /* Save mark: left of the control, out of the layout, so nothing beside it rewraps. */
+  .savemark { position: absolute; top: calc(50% - 6.5px); right: calc(100% + 8px); width: 14px; height: 14px; pointer-events: none; transition: opacity .4s; }
+  .savemark.ok::before { content: "✓"; display: block; font-size: 14px; line-height: 14px; font-weight: 700; color: var(--ok); text-align: center; }
+  .savemark.wait { border: 2px solid var(--line); border-top-color: var(--muted); border-radius: 50%; box-sizing: border-box; animation: savespin .8s linear infinite; }
+  .savemark.out { opacity: 0; }
+  @keyframes savespin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .savemark { transition: none; } .savemark.wait { animation: none; } }
+  .tog { position: relative; flex: none; width: 46px; height: 28px; padding: 0; border: 0; border-radius: 14px; background: var(--line); cursor: pointer; }
+  .tog::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #c9cdd3;
+                transition: left .15s; }
+  .tog[aria-checked="true"] { background: var(--accent); }
+  .tog[aria-checked="true"]::after { left: 21px; background: var(--accent-ink); }
+  .tog:disabled { opacity: .5; cursor: default; }
+  /* 40 px hit areas round the small controls; the drawn size is unchanged. */
+  .tog::before, .ib::before { content: ""; position: absolute; inset: -6px -2px; }
+  .ib::before { inset: -10px; }
+  .tog:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .tog::after { transition: none; } }
+  .ib { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: 6px; padding: 0; font: inherit; font-size: 11px; font-weight: 700;
+        position: relative; border-radius: 50%; border: 1.5px solid var(--muted); color: var(--muted); background: none; vertical-align: 1px; cursor: pointer; }
+  .ib[aria-expanded="true"] { border-color: var(--accent-text); color: var(--accent-text); }
+  .bubble { margin: 8px 0 4px; padding: 10px 12px; font-size: 13px; color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 10px; }
+  .chk { margin-top: 6px; font-size: 13px; font-weight: 600; }
+  .chk.ok { color: var(--ok); }
+  .chk.bad { color: var(--danger); }
+  .chk.plain { color: var(--text); }
+  .chk.note { font-weight: 400; }
+  .strong-line { margin-top: 4px; font-size: 13px; font-weight: 700; }
+
+  /* Lists: reports, gaps, errors */
+  .item { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .item:last-child { border-bottom: 0; }
+  .item .t { font-weight: 600; overflow-wrap: anywhere; }
+  .item .n { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .item .n.err { color: var(--danger); }
+  .item .n b { color: var(--text); font-weight: 600; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+  .seg button { flex: 0 1 auto; min-height: 36px; padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer;
+                color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 18px; }
+  .seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .seg.fill button { flex: 1 1 auto; }
+  .ix-in { width: 100%; min-height: 40px; padding: 8px 10px; font: inherit; color: var(--text); background: var(--bg);
+           border: 1px solid var(--line); border-radius: 10px; }
+  .ix-in:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .picks { margin: 6px 0 0; padding: 0; list-style: none; }
+  .pick { display: block; width: 100%; padding: 8px 4px; font: inherit; text-align: left; cursor: pointer; color: var(--text);
+          background: none; border: 0; border-bottom: 1px solid var(--line); }
+  .pick small { color: var(--muted); }
+  .chosen { margin: 8px 0 0; font-size: 14px; }
+  .est { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+  .est b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .est ul { margin: 4px 0 0; padding-left: 18px; }
+  .gshow { padding: 0; }
+  .gshow > .fold-btn { padding: 8px 0; min-height: 0; font-size: 14px; }
+  .gshow > .fold-btn .t, .gshow > .fold-btn .n { display: block; }
+  .gshow > .fold-btn .n { font-weight: 400; }
+  .geps { margin: 0 0 8px 12px; padding-left: 10px; border-left: 2px solid var(--line); }
+  .geps .item { padding: 6px 0; }
+  .src { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 700;
+         vertical-align: 1px; background: var(--line); color: var(--muted); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0 0; font-size: 13px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .log { margin: 8px 0 0; padding: 8px; max-height: 240px; overflow: auto; font: 11px/1.45 ui-monospace, "Cascadia Mono", monospace;
+         white-space: pre-wrap; word-break: break-all; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+  .log-h { margin: 10px 0 0; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .steps { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; }
+  .steps li { padding: 3px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .steps li:last-child { border-bottom: 0; }
+  .steps time { display: inline-block; min-width: 4.6em; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .steps .k { color: var(--muted); }
+  .steps .bad { color: var(--danger); }
+  .sc-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .sc-top span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .trouble { margin-top: 4px; font-size: 13px; color: var(--danger); }
+  .trouble.none { color: var(--muted); }
+  .tops { margin-top: 4px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .tops b { font-weight: 600; color: var(--text); }
+  .bad { color: var(--danger); }
+
+  /* Users */
+  .user + .user { border-top: 1px solid var(--line); }
+  .user .head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 0; font: inherit; color: inherit;
+                text-align: left; background: none; border: 0; cursor: pointer; }
+  .user .head::after { content: "›"; flex: none; font-size: 20px; color: var(--muted); transition: transform .15s; }
+  @media (prefers-reduced-motion: reduce) { .user .head::after { transition: none; } }
+  .user .head[aria-expanded="true"]::after { transform: rotate(90deg); }
+  .user .head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+  .ava { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; overflow: hidden;
+         background: var(--raise); font-weight: 700; }
+  .ava img { width: 100%; height: 100%; object-fit: cover; }
+  .who { flex: 1; min-width: 0; }
+  .who .n { font-size: 13px; color: var(--muted); }
+  .tag { display: inline-block; margin-left: 6px; padding: 0 7px; font-size: 11px; line-height: 18px; font-weight: 700; border-radius: 9px;
+         background: var(--line); color: var(--muted); vertical-align: 2px; }
+  .tag.amb { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); }
+  .subc { margin: 0 0 8px; padding: 0 12px; background: var(--bg); border-radius: 10px; }
+  .subc > h4 { margin: 0; font-size: 15px; font-weight: 600; }
+  .subc > h4 .fold-btn { min-height: 46px; }
+  .subc > h4.subh { display: flex; align-items: center; min-height: 46px; }
+  .subc .inner { padding: 0 0 10px; border-top: 1px solid var(--line); }
+  .subc .row { padding: 10px 0; }
+  .subc p { margin: 10px 0; font-size: 13px; color: var(--muted); }
+
+  /* Picker sheet (as in the app) */
+  .tp-hidden { display: none !important; }
+  .tp-wrap { position: relative; display: block; }
+  .tp-wrap::after { content: "▾"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--accent-text); pointer-events: none; }
+  .tp-btn { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 8px 32px 8px 12px;
+            font: inherit; font-size: 15px; color: var(--text); text-align: left; background: var(--bg); border: 1px solid var(--line);
+            border-radius: 10px; cursor: pointer; }
+  .tp-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .tp-btn .tp-main { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tp-btn.ph .tp-main { color: var(--muted); }
+  dialog.tpsheet { position: fixed; inset: auto 0 0 0; z-index: 70; width: 100%; max-width: 480px; max-height: 80vh;
+                   margin: 0 auto; padding: 6px 0 calc(10px + env(safe-area-inset-bottom)); flex-direction: column;
+                   color: var(--text); background: var(--bg); border: 0; border-top: 1px solid var(--line);
+                   border-radius: 16px 16px 0 0; box-shadow: 0 -12px 28px -12px rgba(0, 0, 0, .5); }
+  dialog.tpsheet[open] { display: flex; }
+  dialog.tpsheet::backdrop { background: rgba(0, 0, 0, .45); }
+  .tp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 8px 0 16px; touch-action: none; }
+  .tp-head b { font-size: 16px; }
+  .tp-close { width: 44px; height: 44px; font: inherit; font-size: 18px; color: var(--muted); background: none; border: 0; cursor: pointer; }
+  .tp-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px; }
+  .tp-row { position: relative; display: flex; flex-direction: column; justify-content: center; width: 100%; min-height: 52px;
+            padding: 8px 40px 8px 0; font: inherit; font-size: 15px; color: var(--text); text-align: left;
+            background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .tp-row:last-child { border-bottom: 0; }
+  .tp-row small { font-size: 13px; color: var(--muted); }
+  .tp-row:disabled { opacity: .5; cursor: default; }
+  .tp-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+  .tp-dot { position: absolute; right: 6px; top: 50%; width: 20px; height: 20px; margin-top: -10px;
+            border: 2px solid var(--muted); border-radius: 50%; }
+  .tp-row[aria-checked="true"] .tp-dot { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 4px var(--bg); }
+  .tp-row .tp-more { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 20px; color: var(--muted); }
+  .tp-custom { padding: 8px 0 4px; }
+  .tp-custom .field { display: flex; align-items: center; gap: 10px; }
+  .tp-custom input { flex: 1; min-width: 0; min-height: 44px; padding: 8px 10px; font: inherit; font-size: 18px; font-variant-numeric: tabular-nums;
+                     color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  .tp-custom input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .tp-custom .unit { color: var(--muted); }
+  @media (prefers-reduced-motion: no-preference) { dialog.tpsheet[open] { animation: tp-in .22s cubic-bezier(.2,.7,.2,1); } }
+  .ask-body { padding: 0 16px; }
+  .ask-body p { margin: 0; font-size: 14px; color: var(--muted); }
+  .ask-body .btns { margin-top: 14px; }
+  @keyframes tp-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="/">‹ History</a>
+  <h1>Admin settings</h1>
+  <div class="msg err tau" id="tauWarn" role="alert" hidden></div>
+  <div class="msg err tau" id="mediaWarn" role="alert" hidden></div>
+
+  <div id="setupCard"></div>
+
+  <section id="bg">
+    <h2><button class="fold-btn" type="button" data-fold="s-bg" data-dflt="1" aria-controls="bgFold"><span class="lead">Background tasks<span class="badge-s" id="bgBadge"></span></span></button></h2>
+    <div id="bgFold">
+      <p class="intro">Reads subtitles and listens to audio across the library. Uses CPU while running.</p>
+      <div id="ixBody"><div class="msg">Loading<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div></div>
+    </div>
+  </section>
+
+  <section id="us">
+    <h2><button class="fold-btn" type="button" data-fold="s-us" aria-controls="usFold"><span class="lead">User management</span></button></h2>
+    <div id="usFold">
+      <div class="grp">Default limits</div>
+      <div class="card rows" id="defLimits"><div class="msg">Loading<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div></div>
+      <div class="grp" id="usHead">Signed in</div>
+      <div id="usBody"><div class="msg">Loading<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div></div>
+    </div>
+  </section>
+
+  <section id="srv">
+    <h2><button class="fold-btn" type="button" data-fold="s-srv" aria-controls="srvFold"><span class="lead">Server settings<span class="badge-s" id="srvBadge"></span></span></button></h2>
+    <div id="srvFold">
+      <div id="store" class="msg err" hidden></div>
+      <div class="card rows" id="srvRows"><div class="msg">Loading<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div></div>
+      <div class="card rows" id="vaultOff" hidden><div class="row">
+        <div class="l"><div class="name">Vault off</div>
+          <div class="desc">No folder mounted at /clips, so Keep in vault is hidden. Mount one to keep clips for good (see compose.example.yml).</div></div>
+      </div></div>
+      <p class="foot" id="foot"></p>
+    </div>
+  </section>
+
+  <section id="dg">
+    <h2><button class="fold-btn" type="button" data-fold="s-dg" aria-controls="dgFold"><span class="lead">Diagnostics</span></button></h2>
+    <div id="dgFold">
+      <p class="intro">For troubleshooting and bug reports.</p>
+      <div class="card foldcard">
+        <h3><button class="fold-btn" type="button" data-fold="c-err" aria-controls="errFold"><span class="lead">Errors <span class="count" id="errCount" hidden></span></span></button></h3>
+        <div class="body" id="errFold">
+          <div class="seg" role="group" aria-label="Show">
+            <button type="button" data-prstate="open" aria-pressed="true">Open</button>
+            <button type="button" data-prstate="resolved" aria-pressed="false">Resolved</button>
+            <button type="button" data-prstate="all" aria-pressed="false">All</button>
+          </div>
+          <div id="prBody"><div class="msg">Loading<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div></div>
+        </div>
+      </div>
+      <div class="card foldcard">
+        <h3><button class="fold-btn" type="button" data-fold="c-usage" aria-controls="ugFold"><span class="lead">Usage <span class="count" id="ugCount" hidden>Off</span></span></button></h3>
+        <div class="body" id="ugFold">
+          <div id="keepUsage"></div>
+          <div id="ugMore">
+            <div class="seg" role="group" aria-label="Period">
+              <button type="button" data-ugdays="1" aria-pressed="false">24 hours</button>
+              <button type="button" data-ugdays="7" aria-pressed="true">7 days</button>
+              <button type="button" data-ugdays="30" aria-pressed="false">30 days</button>
+            </div>
+            <div id="ugBody"></div>
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="l"><div class="name">Version</div>
+          <div class="desc" id="dgVer">…</div></div>
+      </div>
+      <div class="row">
+        <div class="l"><div class="name">Diagnostics file</div>
+          <div class="desc">App version, hardware check results, current settings, open errors, and last 200 log lines. <b>Server tokens, API keys, IPs, emails, usernames all redacted.</b></div>
+          <div class="desc">File names are kept (e.g. <code>file.name.year.1080p.mkv</code> and <code>Display Name (Year)</code>). Review before posting publicly.</div></div>
+        <div class="r"><a class="gbtn" id="diagDl" href="/api/admin/diagnostics" download>Download</a></div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const DOTS = `<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>`;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[ch]));
+const n0 = n => Number(n || 0).toLocaleString();
+const gb = b => `${(b / 1e9).toFixed(b >= 1e11 ? 0 : 1)} GB`;
+const plural = (n, w, pl) => `${n0(n)} ${n === 1 ? w : (pl || w + "s")}`;
+function dur(h) {
+  const sec = Math.round(h * 3600), m = Math.round(h * 60);
+  if (sec < 60) return `${Math.max(1, sec)} s`;
+  if (m < 60) return `${m} min`;
+  return m % 60 && m < 600 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.round(m / 60)} h`;
+}
+const clock = t => t ? new Date(t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
+const when = t => {
+  if (!t) return "never";
+  const d = new Date(t * 1000), today = new Date().toDateString() === d.toDateString();
+  return today ? clock(t) : d.toLocaleDateString([], {month: "short", day: "numeric"}) + " " + clock(t);
+};
+// "2 h ago", "yesterday", "Nov 12"
+function ago(t) {
+  if (!t) return "never";
+  const s = Date.now() / 1000 - t;
+  if (s < 90) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  const d = new Date(t * 1000), y = new Date(Date.now() - 86400000);
+  if (s < 86400 && new Date().toDateString() === d.toDateString()) return `${Math.round(s / 3600)} h ago`;
+  if (y.toDateString() === d.toDateString()) return "yesterday";
+  return d.toLocaleDateString([], {month: "short", day: "numeric"});
+}
+
+async function call(method, path, body) {
+  let r;
+  try {
+    r = await fetch(path, {method, credentials: "same-origin",
+      headers: {"Accept": "application/json", "X-Media-Clips": "1", ...(body ? {"Content-Type": "application/json"} : {})},
+      body: body ? JSON.stringify(body) : undefined});
+  } catch { throw new Error("Can't reach Media Clips. The login may have expired; reload the page."); }
+  if (!(r.headers.get("content-type") || "").includes("application/json"))
+    throw new Error(r.ok ? "Unexpected reply. The login may have expired; reload the page." : `Server error ${r.status}`);
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || (Array.isArray(d.detail) ? d.detail.map(x => x.msg).join("; ") : `Server error ${r.status}`));
+  return d;
+}
+const ixApi = (m, p, b) => call(m, "/api/admin/index" + p, b);
+
+// ---------- Folds: sections and cards, remembered in this browser ----------
+// Background tasks open by default; every other section and card shut.
+const folds = (() => {
+  const KEY = "mc-admin-folds";
+  let cur = {};
+  try { cur = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch {}
+  return {
+    get: (k, dflt) => k in cur ? !!cur[k] : dflt,
+    set(k, v) { cur[k] = !!v; try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch {} },
+  };
+})();
+// A fold button anywhere (also in re-rendered HTML): data-fold=key, aria-controls=its body.
+function foldOpen(key, dflt = false) { return folds.get(key, dflt); }
+// The Gaps card can be seen: its section and itself open.
+const gapsShown = () => foldOpen("s-bg", true) && foldOpen("c-gaps");
+function foldBtn(key, label, extra = "", dflt = false) {
+  const open = foldOpen(key, dflt);
+  return `<button class="fold-btn" type="button" data-fold="${key}"${dflt ? ' data-dflt="1"' : ""} aria-expanded="${open}" aria-controls="f-${key}"><span class="lead">${label}${extra}</span></button>`;
+}
+function bindFolds(root = document) {
+  root.querySelectorAll("[data-fold]").forEach(b => {
+    if (b._fold) return;
+    b._fold = true;
+    const dflt = b.dataset.dflt === "1";
+    const body = () => $(b.getAttribute("aria-controls"));
+    const apply = open => { b.setAttribute("aria-expanded", String(open)); const el = body(); if (el) el.hidden = !open; badges(); };
+    apply(foldOpen(b.dataset.fold, dflt));
+    b.addEventListener("click", () => {
+      const open = b.getAttribute("aria-expanded") !== "true";
+      folds.set(b.dataset.fold, open); apply(open);
+      // Gaps changed while shut: read when it comes into view.
+      if (open && ix.gapsStale && gapsShown() && (b.dataset.fold === "c-gaps" || b.dataset.fold === "s-bg"))
+        loadGaps(false, true).then(() => renderIx());
+    });
+  });
+}
+// A shut section says what needs attention on its header (Diagnostics never does).
+function badges() {
+  const shut = id => { const b = document.querySelector(`[data-fold="${id}"]`); return b && b.getAttribute("aria-expanded") === "false"; };
+  const rep = ix.data ? ix.data.counts.reports_open : 0;
+  if ($("bgBadge")) $("bgBadge").textContent = shut("s-bg") && rep ? plural(rep, "report") : "";
+  const hw = srv.hw;
+  if ($("srvBadge")) $("srvBadge").textContent = shut("s-srv") && hw && hw.on && !hw.decode.ok ? "GPU not found" : "";
+}
+
+// ---------- Picker sheet ----------
+// The app's bottom sheet, trimmed for this page. Two uses:
+// a <select data-pick> (Read part of the library's folder) keeps its value and
+// change events; open({title, rows, custom, onPick}) shows rows with a sub
+// line (Recommended) and Custom…, which turns into a field. Back, ✕, a tap
+// outside or a swipe down closes it.
+const Pick = (() => {
+  let dlg = null, cur = null, pushed = false;
+  function title(sel) {
+    if (sel.dataset.title) return sel.dataset.title;
+    return sel.getAttribute("aria-label") || "Choose";
+  }
+  function render(sel) {
+    const b = sel._tpBtn;
+    if (!b) return;
+    const o = sel.selectedOptions[0];
+    b.innerHTML = `<span class="tp-main">${esc(o ? o.textContent : "")}</span>`;
+    b.classList.toggle("ph", !!o && o.hasAttribute("data-prompt"));
+    b.disabled = sel.disabled;
+    b.setAttribute("aria-label", `${title(sel)}: ${o ? o.textContent : "none"}`);
+  }
+  const VALUE = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  function enhance(sel) {
+    if (sel._tpBtn) return;
+    const wrap = document.createElement("span");
+    wrap.className = "tp-wrap";
+    sel.before(wrap);
+    wrap.append(sel);
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "tp-btn"; b.setAttribute("aria-haspopup", "dialog");
+    if (sel.id) b.id = sel.id + "Btn";
+    sel.classList.add("tp-hidden"); sel.tabIndex = -1; sel.setAttribute("aria-hidden", "true");
+    wrap.append(b);
+    sel._tpBtn = b;
+    b.addEventListener("click", e => {
+      e.preventDefault();
+      openCfg({title: title(sel), opener: b,
+               rows: [...sel.options].filter(o => !o.hasAttribute("data-prompt")).map(o => ({v: o.value, label: o.textContent, checked: o.selected})),
+               onPick: v => {
+                 const s = sel.isConnected ? sel : sel.id && document.getElementById(sel.id);
+                 if (!s || s.value === v) return;
+                 s.value = v;
+                 s.dispatchEvent(new Event("change", {bubbles: true}));
+               }});
+    });
+    Object.defineProperty(sel, "value", {configurable: true, get() { return VALUE.get.call(this); },
+                                         set(v) { VALUE.set.call(this, v); render(this); }});
+    sel.addEventListener("change", () => render(sel));
+    render(sel);
+  }
+  function build() {
+    dlg = document.createElement("dialog");
+    dlg.className = "tpsheet";
+    dlg.innerHTML = `<div class="tp-head"><b id="tpTitle"></b><button type="button" class="tp-close" aria-label="Close">✕</button></div>
+      <div class="tp-list" role="radiogroup"></div>`;
+    dlg.setAttribute("aria-labelledby", "tpTitle");
+    dlg.addEventListener("cancel", e => { e.preventDefault(); close(); });
+    dlg.addEventListener("click", e => {
+      if (e.target === dlg) {
+        const r = dlg.getBoundingClientRect();
+        if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) close();
+        return;
+      }
+      if (e.target.closest(".tp-close")) return close();
+      if (e.target.closest("[data-custom-set]")) return setCustom();
+      const r = e.target.closest(".tp-row");
+      if (!r || r.disabled) return;
+      if (r.dataset.custom) return showCustom();
+      pick(r.dataset.v);
+    });
+    dlg.addEventListener("keydown", e => {
+      if (e.key === "Enter" && e.target.matches(".tp-custom input")) { e.preventDefault(); setCustom(); return; }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const rows = [...dlg.querySelectorAll(".tp-row:not(:disabled)")], i = rows.indexOf(document.activeElement);
+      const n = rows[(i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length];
+      if (n) { e.preventDefault(); n.focus(); }
+    });
+    swipe(dlg);
+    document.body.appendChild(dlg);
+    addEventListener("popstate", () => { if (dlg.open) { pushed = false; close(); } });
+  }
+  // Swipe down closes it (the app's sheetSwipe, trimmed): from the header
+  // always, from the rows once the list is at its top.
+  function swipe(b) {
+    const list = () => b.querySelector(".tp-list");
+    const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let y0 = 0, x0 = 0, t0 = 0, dy = 0, state = null, dragged = 0;
+    b.addEventListener("touchstart", e => {
+      if (e.touches.length !== 1 || e.target.closest("input")) { state = "no"; return; }
+      const p = e.touches[0], r = b.getBoundingClientRect();
+      if (p.clientY < r.top || p.clientY > r.bottom || p.clientX < r.left || p.clientX > r.right) { state = "no"; return; }
+      if (!e.target.closest(".tp-head") && list().scrollTop > 0) { state = "no"; return; }
+      state = "maybe"; y0 = p.clientY; x0 = p.clientX; t0 = performance.now(); dy = 0;
+    }, {passive: true});
+    b.addEventListener("touchmove", e => {
+      if (state === "no" || state == null) return;
+      const y = e.touches[0].clientY - y0, x = e.touches[0].clientX - x0;
+      if (state === "maybe") {
+        if (Math.abs(x) > Math.abs(y) && Math.abs(x) > 8) { state = "no"; return; }
+        if (y < -4) { state = "no"; return; }
+        if (y < 8) { if (y > 0) e.preventDefault(); return; }
+        state = "drag";
+        b.getAnimations().forEach(a => a.cancel());
+      }
+      e.preventDefault();
+      dy = Math.max(0, y);
+      b.style.transform = `translateY(${dy}px)`;
+    }, {passive: false});
+    const end = () => {
+      if (state !== "drag") { state = null; return; }
+      state = null;
+      dragged = performance.now();
+      const h = b.getBoundingClientRect().height || 1, v = dy / Math.max(1, performance.now() - t0);
+      if (dy > h / 3 || (v > 0.6 && dy > 24)) {
+        const a = b.animate([{transform: `translateY(${dy}px)`}, {transform: `translateY(${h + 24}px)`}],
+                            {duration: reduced() ? 0 : 200, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards"});
+        const done = () => { close(); a.cancel(); b.style.transform = ""; };
+        a.finished.then(done, done);
+      } else {
+        b.animate([{transform: `translateY(${dy}px)`}, {transform: "none"}], {duration: reduced() ? 0 : 180, easing: "cubic-bezier(.2,.7,.2,1)"});
+        b.style.transform = "";
+      }
+      dy = 0;
+    };
+    b.addEventListener("touchend", end);
+    b.addEventListener("touchcancel", end);
+    b.addEventListener("click", e => {
+      if (performance.now() - dragged < 400) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+  }
+  function openCfg(cfg) {
+    if (!dlg) build();
+    if (dlg.open) return;
+    cur = cfg;
+    dlg.querySelector("#tpTitle").textContent = cfg.title;
+    dlg.querySelector(".tp-list").innerHTML = cfg.rows.map(r =>
+      `<button type="button" role="radio" class="tp-row" data-v="${esc(r.v)}" aria-checked="${!!r.checked}"${r.disabled ? " disabled" : ""}>${
+        esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ""}<span class="tp-dot" aria-hidden="true"></span></button>`).join("")
+      + (cfg.custom ? `<button type="button" class="tp-row" data-custom="1" aria-checked="${!!cfg.custom.checked}">Custom…<small>${
+        esc(cfg.custom.sub)}</small><span class="tp-more" aria-hidden="true">›</span></button>` : "");
+    dlg.showModal();
+    const on = dlg.querySelector('.tp-row[aria-checked="true"]') || dlg.querySelector(".tp-row");
+    if (on) { on.focus({preventScroll: true}); on.scrollIntoView({block: "nearest"}); }
+    try { history.pushState({tpick: 1}, ""); pushed = true; } catch { pushed = false; }
+  }
+  // Custom…: the list becomes one field, for a value the presets don't have (a 27 s clip length).
+  function showCustom() {
+    const c = cur.custom;
+    dlg.querySelector(".tp-list").innerHTML = `<div class="tp-custom">
+      <div class="field"><input type="text" inputmode="${c.inputmode || "decimal"}" autocomplete="off" spellcheck="false"
+        aria-label="${esc(cur.title)}" placeholder="${esc(c.placeholder || "")}" value="${esc(c.initial || "")}">${c.unit ? `<span class="unit">${esc(c.unit)}</span>` : ""}
+        <button class="btn" type="button" data-custom-set>Set</button></div>
+      <p class="meta">${esc(c.hint || "")}</p><p class="err-line" role="alert"></p></div>`;
+    const inp = dlg.querySelector(".tp-custom input");
+    inp.focus();
+    inp.select();
+  }
+  function setCustom() {
+    const inp = dlg.querySelector(".tp-custom input");
+    if (!inp) return;
+    try {
+      const v = cur.custom.parse(inp.value.trim());
+      pick(String(v));
+    } catch (e) { dlg.querySelector(".tp-custom .err-line").textContent = e.message; }
+  }
+  function close() {
+    if (!dlg || !dlg.open) return;
+    dlg.close();
+    if (pushed) { pushed = false; history.back(); }
+    const b = cur && cur.opener;
+    cur = null;
+    if (b && b.isConnected) b.focus({preventScroll: true});
+  }
+  function pick(v) {
+    const was = cur;
+    close();
+    if (was && was.onPick) was.onPick(v);
+  }
+  const scan = root => {
+    if (root.matches && root.matches("select[data-pick]")) enhance(root);
+    if (root.querySelectorAll) root.querySelectorAll("select[data-pick]").forEach(enhance);
+  };
+  new MutationObserver(recs => { for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1) scan(n); })
+    .observe(document.documentElement, {childList: true, subtree: true});
+  addEventListener("DOMContentLoaded", () => scan(document));
+  return {open: openCfg, isOpen: () => !!(dlg && dlg.open)};
+})();
+
+// ---------- Confirm sheet ----------
+// For actions with no undo: the picker's sheet with a title, a
+// statement, the action's button in grey and Cancel in the accent (the safe
+// choice, focused). Outside the redrawn blocks, so a poll doesn't close it.
+// Back, ✕, Escape or a tap outside cancels.
+const Ask = (() => {
+  let dlg = null, cur = null, pushed = false;
+  function build() {
+    dlg = document.createElement("dialog");
+    dlg.className = "tpsheet";
+    dlg.innerHTML = `<div class="tp-head"><b id="askTitle"></b><button type="button" class="tp-close" aria-label="Close">✕</button></div>
+      <div class="ask-body"><p id="askText"></p><div class="btns"><button class="gbtn" type="button" data-ask-yes></button>
+        <button class="btn" type="button" data-ask-no>Cancel</button></div></div>`;
+    dlg.setAttribute("aria-labelledby", "askTitle");
+    dlg.setAttribute("aria-describedby", "askText");
+    dlg.addEventListener("cancel", e => { e.preventDefault(); close(); });
+    dlg.addEventListener("click", e => {
+      if (e.target === dlg) {
+        const r = dlg.getBoundingClientRect();
+        if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) close();
+        return;
+      }
+      if (e.target.closest(".tp-close, [data-ask-no]")) return close();
+      if (e.target.closest("[data-ask-yes]")) { const run = cur && cur.run; close(); if (run) run(); }
+    });
+    document.body.appendChild(dlg);
+    addEventListener("popstate", () => { if (dlg.open) { pushed = false; close(); } });
+  }
+  function close() {
+    if (!dlg || !dlg.open) return;
+    dlg.close();
+    if (pushed) { pushed = false; history.back(); }
+    const b = cur && cur.opener;
+    cur = null;
+    if (b && b.isConnected) b.focus({preventScroll: true});
+  }
+  // ask({title, text, label, run, opener}): run() only after the action's button.
+  function ask(cfg) {
+    if (!dlg) build();
+    if (dlg.open) return;
+    cur = cfg;
+    dlg.querySelector("#askTitle").textContent = cfg.title;
+    dlg.querySelector("#askText").textContent = cfg.text;
+    dlg.querySelector("[data-ask-yes]").textContent = cfg.label;
+    dlg.showModal();
+    dlg.querySelector("[data-ask-no]").focus({preventScroll: true});
+    try { history.pushState({ask: 1}, ""); pushed = true; } catch { pushed = false; }
+  }
+  return {ask, isOpen: () => !!(dlg && dlg.open)};
+})();
+
+// ---------- Values: how each setting reads, and its picker ----------
+// Stored units: seconds, hours, clips, pixels. A spec (settings.describe)
+// carries presets, zero (the name of 0: Unlimited / Never ask) and custom.
+const mmss = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, p = n => String(n).padStart(2, "0");
+  return h ? `${h}:${p(m)}:${p(s % 60)}` : `${m}:${p(s % 60)}`; };
+function fmtVal(key, v, spec) {
+  if (spec && spec.names && spec.names[String(v)] && !spec.toggle) return spec.names[String(v)];
+  if (spec && spec.zero && !v) return spec.zero;
+  if (key === "default_max_height" || key === "max_height") return +v === 2160 ? "4K" : `${v}p`;
+  if (/max_clip_seconds|confirm_above_seconds/.test(key)) return mmss(v);
+  if (key === "temp_clip_expiry_hours") {
+    const m = Math.round(v * 60);
+    if (m < 60) return `${m} min`;
+    return m % 60 ? `${(v).toFixed(2).replace(/0+$/, "").replace(/\.$/, "")} hours` : `${m / 60} hour${m === 60 ? "" : "s"}`;
+  }
+  return String(v);
+}
+// "Recommended: 3 minutes." for a duration, else the value as shown.
+function recText(key, spec) {
+  const d = spec.default;
+  if (spec.toggle) return d ? "On." : "Off.";
+  if (/max_clip_seconds/.test(key) && d && d % 60 === 0) return `${d / 60} minute${d === 60 ? "" : "s"}.`;
+  return `${fmtVal(key, d, spec)}.`;
+}
+function parseCustom(key, raw, spec) {
+  const bad = m => { throw new Error(m); };
+  let v;
+  if (/max_clip_seconds|confirm_above_seconds/.test(key)) {
+    // 1:30, 0:27, 27s, 2 (minutes), 1.5m
+    const t = raw.toLowerCase().replace(/\s+/g, "");
+    if (/^\d+(:\d{2}){1,2}$/.test(t)) {
+      const parts = t.split(":").map(Number);
+      if (parts.slice(1).some(x => x > 59)) bad("Seconds and minutes go up to 59");
+      v = parts.reduce((a, x) => a * 60 + x, 0);
+    }
+    else if (/^\d+(s(ec(onds?)?)?)?$/.test(t)) v = parseInt(t, 10);              // a bare number: seconds
+    else if (/^\d+(\.\d+)?m(in(utes?)?)?$/.test(t)) v = Math.round(parseFloat(t) * 60);
+    else bad("Minutes and seconds, like 1:30, or 27 for 27 seconds");
+  } else if (key === "temp_clip_expiry_hours") {
+    const t = raw.toLowerCase().replace(/\s+/g, "");
+    if (/^\d+(\.\d+)?(m|min)$/.test(t)) v = parseFloat(t) / 60;
+    else if (/^\d+(\.\d+)?(h(ours?)?)?$/.test(t)) v = parseFloat(t);
+    else bad("Hours, like 36 or 1.5");
+  } else {
+    if (!/^\d+$/.test(raw)) bad(/seconds/.test(key) ? "Whole seconds, like 27" : "A whole number");
+    v = Number(raw);
+  }
+  if (v < spec.min || v > spec.max) bad(`${fmtVal(key, spec.min, {})}–${fmtVal(key, spec.max, {})}`);
+  if (v === 0 && spec.zero) bad(`For no limit, pick ${spec.zero}`);
+  return v;
+}
+// The picker's rows for a setting (or a per-user limit with its spec).
+function pickerCfg(key, spec, value, title, onPick, opener) {
+  const opts = spec.choices || spec.presets || [];
+  const rows = opts.map(v => ({v: String(v), label: fmtVal(key, v, {names: spec.names}), sub: v === spec.default ? "Recommended" : "", checked: +v === +value}));
+  if (spec.zero) rows.push({v: "0", label: spec.zero, checked: +value === 0});
+  const known = opts.some(v => +v === +value) || (spec.zero && +value === 0);
+  const custom = spec.custom ? {
+    sub: /seconds/.test(key) && spec.scale === 60 ? "Minutes and seconds" : key === "temp_clip_expiry_hours" ? "Hours" : /seconds/.test(key) ? "Whole seconds" : "A whole number",
+    placeholder: /seconds/.test(key) && spec.scale === 60 ? "m:ss" : "",
+    hint: /seconds/.test(key) && spec.scale === 60 ? "Like 1:30, or 27 for 27 seconds." : key === "temp_clip_expiry_hours" ? "Like 36, or 1.5." : "",
+    unit: key === "temp_clip_expiry_hours" ? "hours" : key === "default_max_temp_clips" || key === "max_temp_clips" ? "clips" : /seconds/.test(key) ? "s" : "",
+    inputmode: /seconds/.test(key) && spec.scale === 60 ? "text" : "decimal",
+    initial: !known && value ? (/seconds/.test(key) && spec.scale === 60 ? mmss(value) : String(value)) : "",
+    checked: !known,
+    parse: raw => parseCustom(key, raw, spec)} : null;
+  if (!known && !spec.custom) rows.push({v: String(value), label: fmtVal(key, value, spec), checked: true});
+  return {title, rows, custom, onPick: v => onPick(Number(v)), opener};
+}
+
+// A setting row: name, description, Recommended line, the value or toggle.
+function rowHtml({id, name, desc, rec, right, extra = "", info = "", cls = ""}) {
+  return `<div class="row${cls ? " " + cls : ""}"${id ? ` data-row="${esc(id)}"` : ""}><div class="l"><div class="name">${name}${info}</div>${
+    desc ? `<div class="desc">${desc}</div>` : ""}${extra}${rec ? `<div class="rec">Recommended: ${esc(rec)}</div>` : ""}<p class="err-line" role="alert"></p></div><div class="r">${right}</div></div>`;
+}
+const togHtml = (attr, on, label, disabled = false) =>
+  `<button type="button" class="tog" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" ${attr}${disabled ? " disabled" : ""}></button>`;
+const valHtml = (attr, text, label, dim = false, disabled = false) =>
+  `<button type="button" class="val${dim ? " dim" : ""}" aria-haspopup="dialog" aria-label="${esc(label)}: ${esc(text)}" ${attr}${disabled ? " disabled" : ""}>${esc(text)}</button>`;
+// The save mark sits left of a row's control, outside the layout (nothing rewraps):
+// a spinner only if the save takes over 0.3 s, then a green ✓ that fades out; an error goes under the row.
+const SAVE_WAIT_MS = 300, SAVE_OK_MS = 1000, SAVE_FADE_MS = 400;
+function setMark(rowEl, kind) {
+  const r = rowEl && rowEl.querySelector(".r");
+  if (!r) return null;
+  r.querySelectorAll(".savemark").forEach(m => m.remove());
+  if (!kind) return null;
+  const m = document.createElement("span");
+  m.className = "savemark " + kind; m.setAttribute("aria-hidden", "true");
+  r.append(m);
+  return m;
+}
+// Start of a save: returns a stop function (call it before flash). The row is looked up when the spinner
+// is due, since rows are redrawn from the server's answer.
+function saving(rowId) {
+  const t = setTimeout(() => setMark(rowOf(rowId), "wait"), SAVE_WAIT_MS);
+  return () => clearTimeout(t);
+}
+function flash(rowEl, err) {
+  if (!rowEl) return;
+  const line = rowEl.querySelector(".err-line");
+  if (line) line.textContent = err || "";
+  const m = setMark(rowEl, err ? null : "ok");
+  if (!m) return;
+  setTimeout(() => { m.classList.add("out"); setTimeout(() => m.remove(), SAVE_FADE_MS); }, SAVE_OK_MS);
+}
+const rowOf = id => document.querySelector(`[data-row="${CSS.escape(id)}"]`);
+
+// ---------- Settings (settings.py): Server settings, Default limits, Keep usage ----------
+const st = {specs: [], storage: null, seq: 0};
+const spec = k => st.specs.find(s => s.key === k);
+async function loadSettings() {
+  try { applySettings(await call("GET", "/api/admin/settings")); }
+  catch (e) { $("srvRows").innerHTML = $("defLimits").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
+function applySettings(d) {
+  st.specs = d.settings; st.storage = d.storage;
+  $("store").hidden = d.storage.ok;
+  $("store").textContent = d.storage.ok ? "" : `Settings can't be saved: ${d.storage.error}. Showing media-clips.env values and defaults.`;
+  $("foot").innerHTML = `Stored in <code>${esc(d.storage.path)}</code>. Server addresses, API keys and output codec are set in <code>media-clips.env</code>.`;
+  renderServer(); renderDefaults(); renderKeepUsage();
+  if (ix.data) renderSetup();
+}
+// Saved on change: one setting, then the rows drawn again from the answer,
+// unless a newer save was sent meanwhile: its answer has the newer values
+// (a slow first answer would draw the old value over the new one).
+async function saveSetting(key, value) {
+  const done = saving("set-" + key), n = ++st.seq;
+  try {
+    const d = await call("PUT", "/api/admin/settings", {values: {[key]: value}});
+    if (n !== st.seq) { done(); flash(rowOf("set-" + key)); return; }
+    applySettings(d);
+    if (spec(key).group === "users" || key === "apply_to_owner") await loadUs();   // users' greyed defaults follow
+    if (key === "usage_days") loadUg();
+    if (key === "encoder") await loadHw();         // its Encoding check line follows the pick
+    done(); flash(rowOf("set-" + key));
+  } catch (e) { done(); renderServer(); renderDefaults(); renderKeepUsage(); flash(rowOf("set-" + key), e.message); }
+}
+function settingRow(s, extra = {}) {
+  const v = s.value, noSave = !st.storage.ok;
+  const right = s.toggle ? togHtml(`data-setkey="${s.key}"`, !!v, s.label, noSave || extra.disabled)
+    : valHtml(`data-setkey="${s.key}"`, fmtVal(s.key, v, s), s.label, false, noSave);
+  return rowHtml({id: "set-" + s.key, name: esc(s.label), desc: extra.desc !== undefined ? extra.desc : esc(s.help),
+                  rec: extra.rec !== undefined ? extra.rec : recText(s.key, s), right, extra: extra.extra || "", cls: extra.cls || ""});
+}
+function bindSettingRows(root) {
+  root.querySelectorAll(".tog[data-setkey]").forEach(b => b.addEventListener("click", () => {
+    const s = spec(b.dataset.setkey), on = b.getAttribute("aria-checked") !== "true";
+    b.setAttribute("aria-checked", String(on));
+    saveSetting(s.key, on ? (s.choices ? s.choices[s.choices.length - 1] : 1) : 0);
+  }));
+  root.querySelectorAll(".val[data-setkey]").forEach(b => b.addEventListener("click", () => {
+    const s = spec(b.dataset.setkey);
+    Pick.open(pickerCfg(s.key, s, s.value, s.label, v => { if (v !== s.value) saveSetting(s.key, v); }, b));
+  }));
+}
+
+// ---------- Server settings ----------
+const srv = {hw: null, busy: false};
+async function loadHw() {
+  try { srv.hw = await call("GET", "/api/admin/hardware"); } catch (e) { srv.hw = null; }
+  renderServer();
+}
+function hwExtra(hw) {
+  if (!hw) return "";
+  const line = (c, ok, text) => `<div class="chk ${c}">${ok ? "✓" : "✗"} ${esc(text)}</div>`;
+  let h = `<div class="strong-line">Requires GPU passed through to Media Clips container.</div>`;
+  if (hw.error) h += `<div class="chk bad">✗ ${esc(hw.error)}. Switched back off.</div>`;
+  if (hw.on || !hw.error) {
+    h += hw.decode.ok ? line("ok", true, `Decoding · ${hw.decode.detail}`) : line("bad", false, hw.decode.detail);
+    // Exports on the CPU work, but aren't a hardware check passing: no ✓.
+    h += !hw.encode.ok ? line("bad", false, hw.encode.detail)
+      : hw.encode.kind === "cpu" ? `<div class="chk plain">Encoding · ${esc(hw.encode.detail)}</div>`
+      : line("ok", true, `Encoding · ${hw.encode.detail}`);
+  }
+  return h;
+}
+function renderServer() {
+  if (!st.specs.length) return;
+  // While a switch is being saved the row shows where it was switched to (srv.want), not the last answer:
+  // drawn from the answer it would snap back for the length of the test, then flip again.
+  const hwOn = srv.busy ? srv.want : srv.hw ? srv.hw.on : !!(spec("hardware_acceleration") || {}).value;
+  // Encoder only matters while Hardware acceleration is on (off: the CPU).
+  const rows = st.specs.filter(s => s.group === "server" && (s.key !== "encoder" || hwOn)).map(s => {
+    if (s.key !== "hardware_acceleration") return settingRow(s);
+    const hw = srv.hw, on = srv.busy ? srv.want : hw ? hw.on : !!s.value;
+    return rowHtml({id: "set-hardware_acceleration", name: "Hardware acceleration", desc: esc(s.help), rec: "On.",
+                    right: togHtml(`data-hw`, on, "Hardware acceleration", !st.storage.ok), extra: hwExtra(hw)});
+  }).join("");
+  $("srvRows").innerHTML = rows;
+  bindSettingRows($("srvRows"));
+  const t = $("srvRows").querySelector("[data-hw]");
+  if (t) t.addEventListener("click", async () => {
+    if (srv.busy) return;                         // one switch at a time; taps during the test do nothing
+    const on = t.getAttribute("aria-checked") !== "true";
+    srv.busy = true; srv.want = on; renderServer();
+    const done = saving("set-hardware_acceleration");
+    try { srv.hw = await call("PUT", "/api/admin/hardware", {on}); srv.busy = false; await loadSettings(); done(); if (!srv.hw.error) flash(rowOf("set-hardware_acceleration")); else setMark(rowOf("set-hardware_acceleration"), null); }
+    catch (e) { done(); srv.busy = false; renderServer(); flash(rowOf("set-hardware_acceleration"), e.message); }
+  });
+  badges();
+}
+
+// ---------- Background tasks (worker.py, listen.py) ----------
+const ix = {data: null, mode: null, show: null, folder: null, timer: null, err: "",
+            gaps: [], gapTotal: 0, gapFiles: 0, gapReasons: {}, gapLabels: {}, gapLabelling: 0,
+            gapQ: "", gapReason: "", gapType: "", gapTypes: {}, gapEps: {},
+            reports: [], repBusy: null, info: false, busy: false, seq: 0, picks: null, taskErr: null};
+
+// Reading subtitles: one line, its dot, %, bar and the lines under it.
+function readTask(d) {
+  const w = d.worker, s = w.status, sc = w.scope, cur = s.current, k = d.counts, rc = w.reclean;
+  const total = k.library_files != null ? k.library_files : d.library ? d.library.movies + d.library.episodes : null;
+  const files = n0(total != null ? total : k.indexed + k.no_text + k.error);
+  const test = sc.scope === "show" || sc.scope === "folder";
+  const part = test ? (sc.label ? esc(sc.label) : sc.scope === "show" ? "This show" : "This folder") : "";
+  const label = test ? ` · ${part}` : "";
+  const rcOn = s.state === "recleaning" && rc && rc.state === "running";
+  const pv = s.pass;
+  let dot = "", head = "Reading subtitles", pct = null, bar = null, lines = [], dim = false;
+  // A title read outside the pass: said why, since the pass's "X of N
+  // titles" doesn't count it.
+  const WHY = {next: " (Up next)", opened: " (opened)", show: " (show opened)"};
+  const now = cur && ["reading", "stopping"].includes(s.state)
+    ? `Now: ${esc(cur.title)}${WHY[cur.why] || ""}${cur.read === false ? " · re-cleaning" : cur.read === true
+      ? ` · reading media file${cur.progress != null ? ` · ${Math.round(cur.progress * 100)}%` : ""}` : " · checking"}` : "";
+  // A pass over Everything after a rules change re-cleans as it goes (the
+  // saved subtitles cleaned again, no media read): said on the task's own
+  // line, with how many are left that way.
+  const needRead = rc && rc.state === "done" ? (rc.need_read || 0) : 0;
+  const stale = Math.max(0, (k.stale || 0) - needRead);
+  const passCleans = sc.scope === "all" && ["scanning", "reading", "paused"].includes(s.state) && !rcOn && stale > 0;
+  if (rcOn) {
+    // A re-clean (rules change: the saved subtitles cleaned again, no media read) on its own line.
+    const done = (rc.done || 0) + (rc.need_read || 0) + (rc.failed || 0);
+    dot = "live"; head += ` · Re-cleaning`; pct = rc.total ? Math.floor(done / rc.total * 100) : 0; bar = pct;
+    lines.push(`Re-cleaning · ${n0(done)} of ${n0(rc.total)} titles · from saved subtitles${sc.scope !== "off" ? ` · then ${esc(sc.label || sc.scope)} carries on` : ""}`);
+  } else if (s.state === "paused") {
+    dot = "pause"; head += ` · Paused${label}`; dim = true;
+    if (pv) { pct = Math.floor(pv.fraction * 100); bar = pv.fraction * 100; }
+    if (passCleans) { head = head.replace(" · Paused", " · Re-cleaning · Paused"); lines.push(`${n0(stale)} left to re-clean from saved subtitles`); }
+    lines.push(`${esc(s.paused)}. Resumes when idle.${s.run_anyway || w.run_during_playback ? "" : ` <button class="linkbtn" type="button" id="ixAnyway">Run anyway</button>`}`);
+  } else if (["reading", "scanning", "stopping"].includes(s.state)) {
+    dot = "live";
+    // Pricing the files left: their track lists, 50 a call.
+    const planned = s.state === "scanning" && s.plan_total && s.planned ? ` · ${n0(s.planned)} of ${n0(s.plan_total)} files` : "";
+    head += s.state === "stopping" ? " · Stopping after this title" : s.state === "scanning" ? ` · Checking the library${label}${planned}`
+      : passCleans ? ` · Re-cleaning${label}` : label;
+    // Something plays and nothing lets the read run through it: the title
+    // under way finishes, then it pauses.
+    if (s.state === "reading" && s.pauses_after) head += " · Pauses after this title";
+    if (pv) {
+      pct = Math.floor(pv.fraction * 100); bar = pv.fraction * 100;
+      // Rough until the pass follows its own pace (worker.PACE_SECONDS / PACE_FILES).
+      lines.push(`${n0(pv.handled)} of ${n0(pv.files)} titles · about ${dur(pv.seconds_left / 3600)} left${pv.basis === "pace" ? "" : " (rough)"}`);
+    }
+    if (passCleans) lines.push(`${n0(stale)} left to re-clean from saved subtitles`);
+    if (!pv && cur && cur.progress != null && cur.read === true) { pct = Math.round(cur.progress * 100); bar = pct; }
+    if (now) lines.push(now);
+    if (s.run_anyway && !w.run_during_playback) lines.push(`Not waiting for playback this run. <button class="linkbtn" type="button" id="ixPauseAgain">Wait again</button>`);
+  } else if (s.state === "compacting") {
+    // After a re-clean or a full index: the search index merged and free
+    // space given back, in short steps.
+    dot = "live"; head += " · Compacting the index";
+    lines.push(`Searches keep working${s.compact_freed ? ` · ${gb(s.compact_freed)} given back` : ""}`);
+  } else if (s.state === "error") {
+    dot = "bad"; head += " · Error"; lines.push(esc(s.error || ""));
+  } else if (s.state === "idle" && test) {
+    // A show or folder read: up to date for that part only. It stays on
+    // (checked again for new files, and after a restart) until Stopped.
+    dot = "ok"; head += label + " · Up to date";
+    lines.push(`Checked again for new files${k.last ? ` · last read ${when(k.last)}` : ""}. Other titles are read when someone opens them.`);
+  } else if (s.state === "idle") {
+    dot = "ok"; head += ` · Up to date${label}`;
+    lines.push(`${files} titles · last read ${when(k.last)} · rules v${k.ingest_version}`);
+  } else {
+    head += " · Off";
+    lines.push(`Titles are read when someone opens them.${sc.scope === "off" && k.last ? ` Last read ${when(k.last)} · rules v${k.ingest_version}.` : ""}`);
+  }
+  // The switch sits on the top line, so the % starts the first line under
+  // the bar.
+  if (pct != null) lines.length ? lines[0] = `${pct}% · ${lines[0]}` : lines.push(`${pct}%`);
+  const bgOn = sc.scope === "all";
+  return `<div class="task" data-row="t-bg"><div class="task-top"><span class="lead"><span class="dot ${dot}"></span>${head}</span><span class="r">${togHtml("data-task=bg", bgOn, "Reading subtitles", ix.busy)}</span></div>
+    ${bar != null ? `<div class="bar${dim ? " dim" : ""}" data-k="read${rcOn ? "-rc" : ""}"><i style="width:${bar.toFixed(1)}%"></i></div>` : ""}
+    ${lines.map(l => `<p class="meta">${l}</p>`).join("")}
+    <p class="err-line" role="alert"></p>
+    <dl class="stats"><div><dt>Indexed</dt><dd>${n0(k.indexed)}</dd></div><div><dt>No text</dt><dd>${statTap(k.no_text, "data-gaps=\"\"")}</dd></div>
+      <div><dt>Errors</dt><dd class="${k.error ? "err" : ""}">${statTap(k.error, "data-gaps=\"error\"")}</dd></div></dl></div>`;
+}
+// A count that opens a list when it isn't 0 (No text and Errors → Gaps,
+// Unclear and Can't read → their listens).
+function statTap(n, attrs, open = null) {
+  if (!n) return n0(n);
+  return `<button type="button" class="stat-tap" ${attrs}${open != null ? ` aria-expanded="${open}"` : ""}>${n0(n)}</button>`;
+}
+let lsShow = null;      // "unclear" | "unreadable": the Listening card's open list
+// Unclear and Can't read listens: what, why, and Open (Label track there settles it).
+function listenProblems(m) {
+  const rows = (m.problems || []).filter(x => x.verdict === lsShow);
+  if (!lsShow || !rows.length) return "";
+  return `<div class="ls-list">${rows.map(x => `<div class="item">
+    <div class="t">${esc(x.title || x.file)}</div>
+    <div class="n">${esc(x.reason)}</div>
+    <div class="n">${esc(x.file)}${x.files > 1 ? ` · ${n0(x.files)} files ripped the same way` : ""}</div>
+    ${x.rating_key ? `<div class="btns"><a class="gbtn" href="/#/clip/lib/${encodeURIComponent(x.rating_key)}?from=admin">Open</a></div>` : ""}</div>`).join("")}</div>`;
+}
+// Listening (Match subtitles to audio): its own dot and numbers. Spoken in
+// shows, movies and episodes: track layouts stay an internal detail; the
+// time left is still worked out per layout.
+function listenTask(d) {
+  const mt = d.worker.match || {}, m = d.match || {}, f = m.files || {}, on = !!mt.on;
+  let dot = "", head = "Listening", lines = [], bar = null;
+  const left = Math.max(0, (m.total || 0) - (m.checked || 0));
+  const titles = m.titles || 0, done = Math.min(m.titles_done || 0, titles);
+  const sm = n => `${n0(n)} ${n === 1 ? "show or movie" : "shows and movies"}`;
+  const info = `<button type="button" class="ib" id="matchInfo" aria-expanded="${ix.info}" aria-label="How Match subtitles to audio works">i</button>`;
+  if (!on) { head += " · Off"; lines.push(`Match subtitles to audio is off.${info}`); }
+  else if (mt.state === "fetching") { dot = "live"; head += " · Downloading speech model"; }
+  else if (mt.state === "loading") { dot = "live"; head += " · Loading speech model"; }
+  else if (mt.state === "matching") {
+    dot = "live"; head += mt.current ? ` · ${esc(mt.current.title)}` : "";
+    // Time left from the pass's average per layout (worker.listen_seconds_per).
+    if (titles) { bar = done / titles * 100; lines.push(`${n0(done)} of ${sm(titles)}${mt.seconds_per && left ? ` · about ${dur(left * mt.seconds_per / 3600)} left` : ""}`); }
+  } else if (mt.state === "checking") { dot = "live"; lines.push(`Checking ${n0(mt.checking || 0)} new ${(mt.checking || 0) === 1 ? "file" : "files"}`); }
+  else if (mt.state === "paused") { dot = "pause"; head += " · Paused"; lines.push(`${esc(mt.paused || "Something is playing")}. Resumes when idle.`); }
+  else if (mt.state === "error") { dot = "bad"; head += " · Speech model unavailable"; lines.push(`${esc(mt.error || "")}${mt.retry_at ? ` Tries again at ${clock(mt.retry_at)}.` : ""}`); }
+  else if (!titles && !m.layouts_pending) { head += " · Nothing to match yet"; lines.push("Listens to titles with more than one audio track in the subtitles' language, once they're read."); }
+  else if (!left && !m.layouts_pending) { dot = "ok"; head += " · Up to date"; lines.push(sm(titles)); }
+  else {
+    head += " · Waiting";
+    const soon = mt.retry_at && mt.retry_at * 1000 > Date.now();
+    lines.push(`${soon ? `Tries again at ${clock(mt.retry_at)}.` : (d.worker.status || {}).state === "paused" ? "Runs when idle." : "Runs after reading."}${titles > done ? ` ${sm(titles - done)} queued.` : ""}`);
+  }
+  if (on) lines.length ? lines[0] += info : lines.push(`Match subtitles to audio is on.${info}`);
+  if (bar != null) lines[0] = `${Math.floor(bar)}% · ${lines[0]}`;
+  const dis = m.disagree || [];
+  return `<div class="task" data-row="t-match"><div class="task-top"><span class="lead"><span class="dot ${dot}"></span>${head}</span><span class="r">${togHtml("data-task=match", on, "Listening", ix.busy)}</span></div>
+    ${bar != null ? `<div class="bar" data-k="listen"><i style="width:${bar.toFixed(1)}%"></i></div>` : ""}
+    ${lines.map(l => `<p class="meta">${l}</p>`).join("")}
+    ${modelLines(d)}
+    <p class="err-line" role="alert"></p>
+    ${on || m.checked ? `<p class="meta">Episodes and movies</p><dl class="stats four"><div><dt>Matched</dt><dd>${n0(f.paired)}</dd></div><div><dt>Translation</dt><dd>${n0(f.translation)}</dd></div>
+      <div><dt>Unclear</dt><dd>${statTap(f.unclear, "data-ls=\"unclear\"", lsShow === "unclear")}</dd></div><div><dt>Can't read</dt><dd>${statTap(f.unreadable, "data-ls=\"unreadable\"", lsShow === "unreadable")}</dd></div></dl>${listenProblems(m)}` : ""}
+    ${f.skipped ? `<p class="meta">${n0(f.skipped)} skipped (English original, or no English voices).</p>` : ""}
+    ${dis.length ? `<p class="meta"><b>Labels that disagree · ${n0(dis.length)}</b></p>
+      <ul class="disagree">${dis.map(x => `<li>${esc(x.title)} · ${esc(x.track)}<small>Label: ${esc(x.label)} · heard: ${esc(x.match)}</small></li>`).join("")}</ul>` : ""}</div>`;
+}
+// Something is running: Stop now shows (it stops everything running; switching a task off keeps it from running).
+function running(d) {
+  const w = d.worker, s = w.status, mt = w.match || {};
+  const idx = w.scope.scope !== "off" && ["reading", "scanning", "paused"].includes(s.state);
+  return {idx, listen: !!mt.on && ["matching", "loading", "fetching"].includes(mt.state)};
+}
+function statusCard(d) {
+  const w = d.worker, k = d.counts, rc = w.reclean, sc = w.scope, s = w.status;
+  const needRead = rc && rc.state === "done" ? (rc.need_read || 0) : 0;
+  const rcOn = s.state === "recleaning" && rc && rc.state === "running";
+  const passCleans = sc.scope === "all" && ["scanning", "reading", "paused"].includes(s.state) && !rcOn;
+  const stale = k.stale - needRead;
+  const run = running(d);
+  let reclean = "";
+  if (stale > 0 || (rc && rc.state === "queued")) {
+    reclean = passCleans ? ""                     // said on the task's own line (readTask)
+      : rc && rc.state === "queued" ? `<span class="meta">Re-clean queued</span>`
+      : rcOn ? "" : `<button class="linkbtn" type="button" id="ixReclean">Re-clean ${n0(stale)} from older rules</button>`;
+  }
+  const stop = run.idx || run.listen ? `<button class="gbtn" type="button" id="ixStop">Stop now</button>` : "";
+  return `<div class="card">
+    ${readTask(d)}
+    ${listenTask(d)}
+    ${(w.next || []).length + (w.first || []).length ? `<div class="upnext"><div class="sh">Up next</div>
+      <ol>${(w.first || []).map(x => `<li><div class="un-row"><span>${esc(x.title)}</span><span class="un-why">${
+        x.why === "opened" ? "Opened" : "Read again"}</span></div></li>`).join("")}${(w.next || []).map(x => `<li><div class="un-row"><span>${esc(x.title || x.key)}</span><button type="button" class="x-btn" data-drop-next="${esc(x.key)}"
+        aria-label="Take ${esc(x.title || "this title")} off Up next">✕</button></div></li>`).join("")}</ol></div>` : ""}
+    ${rc && rc.state === "done" && (rc.done || rc.failed || rc.dropped) ? `<p class="meta">Re-clean: ${n0(rc.done)} re-cleaned${rc.failed ? ` · ${n0(rc.failed)} failed` : ""}${rc.dropped ? ` · ${n0(rc.dropped)} removed (file deleted)` : ""}${rc.reread ? ` · ${n0(rc.reread)} sent to be read again` : ""}.</p>` : ""}
+    ${needRead ? `<div class="need"><p class="meta">${n0(needRead)} need a whole-file read (no stored tracks to re-clean from):</p>
+      <ul>${(rc.files || []).map(f => `<li>${esc(f.file)} <small>· ${esc(f.why)}</small></li>`).join("")}${needRead > (rc.files || []).length ? `<li>…</li>` : ""}</ul>
+      <button class="linkbtn" id="ixReread" type="button">Read ${n0(needRead)} again</button></div>` : ""}
+    <div class="acts">${reclean || (stop ? "<span></span>" : "")}${stop}</div>
+    <p class="err-line" role="alert">${esc(ix.err)}</p>
+  </div>`;
+}
+
+// The speech model under the Listening line: its size before it's fetched,
+// the download, ✓ when it's there (Remove model while Match is Off), errors,
+// and the ⓘ's bubble.
+function modelLines(d) {
+  const mt = d.worker.match || {}, model = d.model || {state: "none"}, matchOn = !!mt.on;
+  const mb = b => Math.round((b || 0) / 1e6);
+  let modelLine;
+  if (model.state === "downloading" || mt.state === "fetching")
+    modelLine = `<div class="chk plain">Downloading speech model · ${mb(model.bytes)} of ${Math.round(mb(model.total) / 10) * 10} MB</div><div class="bar" data-k="model"><i style="width:${Math.min(100, (model.bytes || 0) / (model.total || 1) * 100).toFixed(1)}%"></i></div>`;
+  else if (model.state === "downloaded") modelLine = `<div class="chk ok">✓ Speech model downloaded · ${mb(model.bytes)} MB</div>`;
+  else if (model.state === "error") modelLine = `<div class="chk bad">✗ ${esc(model.error)}</div>`;
+  else modelLine = `<div class="strong-line">${matchOn ? "Downloads" : "Switching on downloads"} a ${Math.round(mb(model.total) / 10) * 10 || 480} MB speech model.</div>`;
+  if (mt.state === "error" && mt.error && model.state !== "error") modelLine += `<div class="chk bad">✗ ${esc(mt.error)}</div>`;
+  const remove = !matchOn && (model.state === "downloaded" || model.state === "error")
+    ? `<div class="btns" style="justify-content:flex-start"><button class="gbtn" type="button" id="modelRemove" style="flex:0 0 auto">Remove model</button></div>` : "";
+  const bubble = ix.info ? `<div class="bubble">Whisper (speech-to-text) listens to three 40 s stretches spread through one file per show and track layout, where the subtitles are busiest, and finds which English subtitles are each English audio track's exact words. 3 more stretches when it's a close call. About 10 s of CPU each. Off, dub scripts are paired with their audio by track names and order: often right, but a guess. The model comes from Hugging Face, a pinned version with its checksum checked.</div>` : "";
+  return modelLine + remove + bubble;
+}
+
+// Task settings: the fine-tuning, each switch describing what its state
+// does. Reading subtitles and Listening have their switches on the status
+// card.
+function taskSettings(d) {
+  const w = d.worker, srvName = esc(d.server || "the server");
+  const ocr = !!w.ocr, during = !!w.run_during_playback;
+  const dis = ix.busy;
+  return rowHtml({id: "t-ocr", name: "Image subtitles", right: togHtml("data-task=ocr", ocr, "Image subtitles", dis),
+      desc: ocr ? "On: Blu-ray (PGS) and DVD (VobSub) subtitles are read with OCR, in the background and when a title is opened."
+                : "Off: titles with only image subtitles (PGS, VobSub) have no dialogue. Lines already read stay.",
+      rec: "On."})
+    // Run during playback: On is the stronger state, so a powerful server's
+    // switches all read On.
+    + rowHtml({id: "t-during", name: "Run during playback", right: togHtml("data-task=during", during, "Run during playback", dis),
+      desc: during ? `Reading and listening continue while ${srvName} streams.`
+                   : `Reading and listening pause while ${srvName} streams. Opened titles are still read immediately.`,
+      rec: "Off on low-powered servers."});
+}
+
+// Read part of the library: the estimate and partial reads, kept apart from the settings.
+function estBlock(est) {
+  if (est.state === "running") return `<p class="est">Estimating${est.progress ? ` · ${esc(est.progress)}` : ""}${DOTS}</p>`;
+  if (est.state === "error") return `<p class="est err-line">Estimate failed: ${esc(est.error)}</p>`;
+  if (est.state !== "done") return "";
+  const extra = [
+      est.reclean && `${n0(est.reclean)} re-clean from saved subtitles`,
+      est.sidecar && `${n0(est.sidecar)} sidecar only (download)`,
+      est.sidecar_changed && `${n0(est.sidecar_changed)} with a new or replaced subtitle file`,
+      est.ocr && `${n0(est.ocr)} image subtitles to OCR`,
+      est.no_text && `${n0(est.no_text)} no text track`,
+      est.errors && `${n0(est.errors)} errors skipped`,
+      est.missing && `${n0(est.missing)} files missing`,
+      est.unknown && `${n0(est.unknown)} with no track info (counted as reads)`].filter(Boolean);
+  // Nothing queued: say so, not "about 1 s" (which reads as a time for
+  // something). Under a minute of quick work: "under a minute".
+  // Rough until this server's own speeds are known: a new install prices
+  // reads and OCR at a typical home server's.
+  const ocrRough = est.ocr > 0 && !est.ocr_measured;
+  const rough = est.queued && (!est.measured || ocrRough) ? " (rough)" : "";
+  const took = !est.queued ? "<b>nothing to do</b>" : est.hours * 3600 < 60 ? `<b>under a minute</b>${rough}` : `about <b>${dur(est.hours)}</b>${rough}`;
+  const read = `${n0(est.mbps)} MB/s ${est.measured || est.mbps_measured ? "measured" : "assumed"}${est.startup ? ` + ${est.startup} s per file` : ""}`
+    + (est.measured ? "" : " · rough until 20 files are read");
+  const ocr = ocrRough ? [`OCR time assumed · rough until 20 files are OCR'd`] : [];
+  return `<div class="est">Estimated ${clock(est.at)}: ${took} · ${n0(est.items)} items · ${n0(est.done)} done · ${n0(est.read)} to read · ${gb(est.read_bytes)}
+    <ul>${[...extra, read, ...ocr].map(x => `<li>${x}</li>`).join("")}</ul></div>`;
+}
+// The last show search's matches, kept in ix so a redraw (the poll, ⓘ)
+// draws them again (otherwise they vanish once the field loses focus).
+function showPicks() {
+  const p = ix.picks;
+  if (!p) return "";
+  return p.rows.length ? p.rows.map((r, i) =>
+    `<li><button class="pick" type="button" data-i="${i}">${esc(r.title)}${r.year ? ` <small>(${esc(r.year)})</small>` : ""} <small>· ${n0(r.episodes)} episodes</small></button></li>`).join("")
+    : `<li class="meta">No shows.</li>`;
+}
+function testRuns(d) {
+  const w = d.worker, sc = w.scope, est = w.estimate;
+  const all = est && est.scope === "all";
+  const testScope = sc.scope === "show" || sc.scope === "folder";
+  const mode = ix.mode || (testScope ? sc.scope : "show");
+  let pick = "", key = null;
+  if (mode === "show") {
+    key = ix.show && ix.show.rating_key;
+    pick = `<input class="ix-in" id="showQ" type="search" placeholder="Show title" autocomplete="off" aria-label="Show title">
+      <ul class="picks" id="showPicks">${showPicks()}</ul>
+      ${ix.show ? `<p class="chosen">${esc(ix.show.title)}${ix.show.year ? ` (${esc(ix.show.year)})` : ""} · ${n0(ix.show.episodes)} episodes</p>` : ""}`;
+  } else {
+    key = ix.folder;
+    const fs = d.folders;
+    pick = fs.length ? `<select class="ix-in" id="folderSel" aria-label="Library folder" data-pick data-title="Library folder">
+        <option value="" data-prompt>Library folder</option>
+        ${fs.map(f => `<option value="${esc(f.path)}"${f.path === ix.folder ? " selected" : ""}>${esc(f.label)}</option>`).join("")}
+      </select>` : `<p class="meta">No library folders from ${esc(d.server)}.</p>`;
+  }
+  const runningHere = sc.scope === mode && String(sc.key) === String(key);
+  const same = !runningHere && est && est.scope === mode && String(est.key) === String(key);
+  return rowHtml({name: "Estimate whole library", desc: "How long reading the whole library would take, from reads measured so far. Reads nothing.",
+      right: `<button class="gbtn" type="button" id="ixEstAll"${all && est.state === "running" ? " disabled" : ""}>Estimate</button>`,
+      extra: all ? estBlock(est) : ""})
+    + `<div class="rowx"><div class="name" style="font-weight:600">Read one show or folder</div>
+      <div class="desc meta">Reads and saves just that part of the library.${testScope ? ` On: ${esc(sc.label || sc.scope)}.` : ""}</div>
+      <div class="seg fill" role="group" aria-label="Show or folder">${[["show", "Show"], ["folder", "Folder"]].map(([v, l]) =>
+        `<button type="button" data-mode="${v}" aria-pressed="${mode === v}">${l}</button>`).join("")}</div>
+      ${pick}${same ? estBlock(est) : ""}
+      ${key ? `<div class="btns">
+        <button class="gbtn" id="ixEst" type="button"${!runningHere && !(same && est.state === "running") ? "" : " disabled"}>Estimate</button>
+        ${runningHere ? `<button class="gbtn" id="ixOff" type="button">Stop</button>` : `<button class="btn" id="ixStart" type="button">Start</button>`}
+      </div>` : testScope ? `<div class="btns"><button class="gbtn" id="ixOff" type="button">Stop</button></div>` : ""}</div>`;
+      // Estimate and Start only once a show or folder is picked (greyed with
+      // nothing picked is confusing); a test run going keeps its Stop even
+      // with nothing picked.
+}
+
+// Reports: people asking for something.
+const mmssMs = ms => mmss(Math.floor((ms || 0) / 1000));
+function reportHref(r) {
+  if (!r.rating_key) return "";
+  const s = r.at_ms != null ? Math.max(0, r.at_ms / 1000) : null;
+  return `/#/clip/lib/${encodeURIComponent(r.rating_key)}?${s != null ? `at=${s.toFixed(2)}-${(s + 4).toFixed(2)}&` : ""}from=admin`;
+}
+function repActs(r) {
+  const b = (act, label, link = false) => `<button class="${link ? "linkbtn" : "gbtn"}" type="button" data-act="${act}"${ix.repBusy ? " disabled" : ""}>${label}</button>`;
+  const open = reportHref(r) ? `<a class="gbtn" href="${esc(reportHref(r))}">${r.at_ms != null ? `Open at ${mmssMs(r.at_ms)}` : "Open"}</a>` : "";
+  if (r.reason === "missing_subs") return open + b("reread", "Read again") + b("dismiss", "Dismiss", true);
+  if (r.reason === "missing_frames") return open + b("dismiss", "Dismiss", true);
+  if (r.reason === "not_commentary" && r.stream_id) return open + b("mark_dialogue", "Mark as dialogue") + b("dismiss", "Dismiss", true);
+  if (r.reason === "is_commentary" && r.stream_id) return open + b("mark_commentary", "Mark as commentary") + b("dismiss", "Dismiss", true);
+  return open + (r.stream_id ? b("skip", "Skip this track") : "") + b("reread", "Read again") + b("dismiss", "Dismiss", true);
+}
+function reportRows() {
+  if (!ix.reports.length) return `<p class="meta">None open. Users report wrong or missing dialogue from the Clip screen.</p>`;
+  return ix.reports.map(r => `<div class="item" data-rep="${r.id}">
+    <div class="t">${esc(r.title || r.file || r.rating_key)}</div>
+    <div class="n">${esc(r.reason_label)}${r.at_ms != null ? ` · at ${mmssMs(r.at_ms)}` : ""} · ${esc(r.reporter || "?")} · ${ago(r.created_at)}</div>
+    ${r.note ? `<div class="n">“${esc(r.note)}”</div>` : ""}
+    <div class="n">${esc(r.file || "")}${r.stream_id ? ` · track ${esc(r.stream_id)}` : ""}${r.language ? ` · ${esc(r.language)}` : ""}</div>
+    ${r.marked ? `<div class="n">Marked as ${esc(r.marked)} for this file</div>` : ""}
+    <div class="btns">${repActs(r)}</div></div>`).join("");
+}
+
+// Skipped and marked tracks: what Reports' Skip this track and
+// Mark as … did, each undone here. A mark made before the file was
+// replaced no longer applies (the new file starts clean).
+function marksFold() {
+  const m = ix.marks || [];
+  if (!m.length) return "";
+  const rows = m.map((x, i) => `<div class="item" data-mark="${i}">
+    <div class="t">${esc(x.title || x.file)}</div>
+    <div class="n">${x.kind === "skip" ? `Skipped · ${esc(x.label)}` : `Marked as ${esc(x.label)}`} · ${ago(x.created_at)}</div>
+    <div class="n">${esc(x.file)} · track ${esc(x.stream_id)}${x.applies ? "" : " · file replaced since, no longer applies"}</div>
+    <div class="btns"><button class="gbtn" type="button" data-mark-undo${ix.repBusy ? " disabled" : ""}>${x.kind === "skip" ? "Use again" : "Let the rules decide"}</button></div></div>`).join("");
+  return `<div class="subc"><h4>${foldBtn("c-marks", "Skipped and marked tracks", ` <span class="count">${n0(m.length)}</span>`)}</h4>
+    <div class="inner" id="f-c-marks"${foldOpen("c-marks") ? "" : " hidden"}>${rows}</div></div>`;
+}
+
+// Gaps (no text): a survey of what has no dialogue.
+function gapChips() {
+  const all = Object.values(ix.gapReasons).reduce((a, b) => a + b, 0);
+  const chips = [["", "All", all]].concat(Object.entries(ix.gapLabels)
+    .filter(([v]) => ix.gapReasons[v] || ix.gapReason === v).map(([v, l]) => [v, l, ix.gapReasons[v] || 0]));
+  return `<div class="seg" role="group" aria-label="Reason">${chips.map(([v, l, n]) =>
+    `<button type="button" data-reason="${v}" aria-pressed="${ix.gapReason === v}">${esc(l)} · ${n0(n)}</button>`).join("")}</div>`;
+}
+function gapTypeChips() {
+  const t = ix.gapTypes || {};
+  return `<div class="seg" role="group" aria-label="Type">${[["", "All", t.all], ["movie", "Movies", t.movie], ["show", "Shows", t.show]]
+    .map(([v, l, n]) => `<button type="button" data-gaptype="${v}" aria-pressed="${ix.gapType === v}">${l} · ${n0(n || 0)}</button>`).join("")}</div>`;
+}
+const reasonText = r => ix.gapLabels[r] || r;
+function gapWhy(g) {
+  const r = g.reason === "error" ? "Error" : reasonText(g.reason), note = (g.note || "").trim();
+  return esc(r) + (note && note.toLowerCase() !== r.toLowerCase() ? ` · ${esc(note)}` : "");
+}
+function gapFile(g) {
+  const title = g.title || (g.kind === "gone" ? `${g.file} · not in ${ix.data.server}` : g.file);
+  return `<div class="item"><div class="t">${esc(title)}</div><div class="n${g.state === "error" ? " err" : ""}">${gapWhy(g)}</div>
+    ${g.title ? `<div class="n">${esc(g.file)}</div>` : ""}</div>`;
+}
+function gapShow(g) {
+  const open = ix.gapEps[g.show_key];
+  const counts = Object.entries(g.reasons).sort((a, b) => b[1] - a[1]).map(([r, n]) => `${n0(n)} ${reasonText(r)}`).join(" · ");
+  const eps = !open ? "" : open.rows ? `<div class="geps">${open.rows.map(gapFile).join("")}
+      ${open.rows.length < open.total ? `<button class="linkbtn" type="button" data-epsmore="${esc(g.show_key)}">${n0(open.total - open.rows.length)} more</button>` : ""}</div>`
+    : `<div class="geps"><p class="meta">Loading${DOTS}</p></div>`;
+  return `<div class="item gshow"><button class="fold-btn" type="button" data-showkey="${esc(g.show_key)}" aria-expanded="${!!open}">
+      <span><span class="t">${esc(g.title || "Unknown show")}</span><span class="n">${plural(g.count, "episode")} · ${counts}</span></span></button>${eps}</div>`;
+}
+function gapList() {
+  const what = ix.gapType === "movie" ? (ix.gapTotal === 1 ? "movie" : "movies") : ix.gapType === "show" ? (ix.gapTotal === 1 ? "show" : "shows") : "shows and movies";
+  const head = `${gapTypeChips()}${gapChips()}<p class="meta">${n0(ix.gapTotal)} ${what} · ${plural(ix.gapFiles, "file")}${ix.gapLabelling ? ` · naming ${n0(ix.gapLabelling)} from ${esc(ix.data.server)}` : ""}</p>`;
+  if (!ix.gaps.length) return head + `<p class="meta">${ix.gapQ ? "No matches." : "None."}</p>`;
+  return head + ix.gaps.map(g => g.type === "show" ? gapShow(g) : gapFile(g)).join("")
+    + (ix.gaps.length < ix.gapTotal ? `<button class="linkbtn" id="gapMore" type="button">${n0(ix.gapTotal - ix.gaps.length)} more</button>` : "");
+}
+function renderGaps() {
+  const el = $("gapList");
+  if (!el) return renderIx();
+  el.innerHTML = gapList();
+  bindGaps();
+}
+function gapQuery(extra) {
+  const p = new URLSearchParams(extra || {});
+  if (ix.gapQ) p.set("q", ix.gapQ);
+  if (ix.gapReason) p.set("reason", ix.gapReason);
+  if (ix.gapType) p.set("type", ix.gapType);
+  return "/gaps?" + p;
+}
+async function loadEps(key, more) {
+  const cur = ix.gapEps[key], off = more && cur && cur.rows ? cur.rows.length : 0;
+  try {
+    const d = await ixApi("GET", gapQuery({show: key, offset: off}));
+    if (!ix.gapEps[key]) return;
+    ix.gapEps[key] = {rows: off ? cur.rows.concat(d.rows) : d.rows, total: d.total};
+  } catch (e) { ix.err = e.message; }
+}
+let gapTimer = null, gapTok = 0;
+function bindGaps() {
+  const more = $("gapMore");
+  if (more) more.addEventListener("click", () => loadGaps(true).then(renderGaps));
+  document.querySelectorAll("[data-reason]").forEach(b => b.addEventListener("click", async () => {
+    if (ix.gapReason === b.dataset.reason) return;
+    ix.gapReason = b.dataset.reason; await loadGaps(); renderGaps();
+  }));
+  document.querySelectorAll("[data-gaptype]").forEach(b => b.addEventListener("click", async () => {
+    if (ix.gapType === b.dataset.gaptype) return;
+    ix.gapType = b.dataset.gaptype; await loadGaps(); renderGaps();
+  }));
+  document.querySelectorAll("[data-showkey]").forEach(b => b.addEventListener("click", async () => {
+    const k = b.dataset.showkey;
+    if (ix.gapEps[k]) { delete ix.gapEps[k]; renderGaps(); return; }
+    ix.gapEps[k] = {}; renderGaps();
+    await loadEps(k); renderGaps();
+  }));
+  document.querySelectorAll("[data-epsmore]").forEach(b => b.addEventListener("click", async () => {
+    await loadEps(b.dataset.epsmore, true); renderGaps();
+  }));
+}
+// keep (the background refresh): read again as far as it was shown.
+async function loadGaps(more, keep = false) {
+  const off = more ? ix.gaps.length : 0, want = keep ? ix.gaps.length : 0, tok = ++gapTok;
+  try {
+    const d = await ixApi("GET", gapQuery({offset: off}));
+    let rows = d.rows;
+    while (!more && rows.length < want && rows.length < d.total) {
+      const n = await ixApi("GET", gapQuery({offset: rows.length}));
+      if (!n.rows.length) break;
+      rows = rows.concat(n.rows);
+    }
+    if (tok !== gapTok) return;
+    ix.gaps = more ? ix.gaps.concat(rows) : rows;
+    ix.gapTotal = d.total; ix.gapFiles = d.files; ix.gapReasons = d.reasons; ix.gapTypes = d.types || {};
+    ix.gapLabels = d.reason_labels; ix.gapLabelling = d.labelling;
+    if (!more) { ix.gapsStale = false; ix.gapsAt = Date.now(); }
+    if (!more) {
+      const keys = Object.keys(ix.gapEps).filter(k => ix.gaps.some(g => g.show_key === k));
+      ix.gapEps = Object.fromEntries(keys.map(k => [k, {}]));
+      await Promise.all(keys.map(k => loadEps(k)));
+    }
+  } catch (e) { ix.err = e.message; }
+}
+async function loadReports() {
+  try { ix.reports = (await ixApi("GET", "/reports")).rows; } catch (e) { ix.err = e.message; }
+  try { ix.marks = (await ixApi("GET", "/track-marks")).rows; } catch (e) { ix.err = e.message; }
+}
+
+// The card is rebuilt on each poll, which alone would make its bars jump.
+// So each rebuilt bar starts where the old one was and eases to its new
+// width over the time since the last poll, so it keeps moving through a
+// late poll (the export bar's way).
+function barWidths(root) {
+  const m = new Map();
+  for (const b of root.querySelectorAll(".bar[data-k] i")) m.set(b.parentNode.dataset.k, getComputedStyle(b).width);
+  m.at = performance.now();
+  return m;
+}
+function glideBars(root, was) {
+  const gap = glideBars.at ? was.at - glideBars.at : 0;
+  glideBars.at = was.at;
+  for (const i of root.querySelectorAll(".bar[data-k] i")) {
+    const from = was.get(i.parentNode.dataset.k);
+    if (!from || !gap) continue;
+    const to = i.style.width;
+    i.style.transition = "none";
+    i.style.width = from;
+    void i.offsetWidth;
+    i.style.transition = `width ${Math.round(Math.min(16000, Math.max(300, gap)))}ms linear`;
+    i.style.width = to;
+  }
+}
+
+// ---------- Set up card ----------
+// First-run questions above Background tasks: a row per unanswered question
+// (GET /api/admin/index → setup), gone once answered. Statements and
+// buttons; the estimate only when asked.
+let setupErr = "";
+function limitsLine() {
+  const v = k => { const x = spec(k); return x ? x.value : null; };
+  const h = v("default_max_height"), len = v("default_max_clip_seconds"), n = v("default_max_temp_clips"), exp = v("temp_clip_expiry_hours");
+  if (h == null || len == null || n == null || exp == null) return null;
+  const kept = exp < 1 ? `${Math.round(exp * 60)} minutes` : `${+exp.toFixed(2)} ${exp === 1 ? "hour" : "hours"}`;
+  return `Each user gets ${h ? `up to ${h}p` : "any resolution"}, ${len ? `clips up to ${mmss(len)}` : "clips of any length"}, and `
+    + `${n ? `${n} temporary ${n === 1 ? "clip" : "clips"} at a time` : "any number of temporary clips"}, each kept ${kept}.`;
+}
+function setupEst(est) {
+  if (!est || est.scope !== "all") return `<div class="est"><button class="linkbtn" type="button" id="suEst">Estimate</button></div>`;
+  if (est.state === "running") return `<p class="est">Estimating${/ of /.test(est.progress || "") ? ` · ${esc(est.progress)} titles` : ""}${DOTS}</p>`;
+  if (est.state === "error") return `<p class="est err-line">Estimate failed: ${esc(est.error)}</p>`;
+  if (est.state !== "done") return "";
+  const rough = est.queued && (!est.measured || (est.ocr > 0 && !est.ocr_measured)) ? " · rough until 20 files are read" : "";
+  const took = !est.queued ? "Nothing to read" : est.hours * 3600 < 60 ? "<b>Under a minute</b>" : `About <b>${dur(est.hours)}</b>`;
+  return `<p class="est">${took} for ${n0(est.items)} titles${rough}</p>`;
+}
+function renderSetup() {
+  const el = $("setupCard"), d = ix.data;
+  const rows = d && d.setup ? d.setup : [];
+  const lim = limitsLine();
+  // The accent marks the recommended choice; Match's depends on the library,
+  // so both its buttons are grey and the bold Recommended line guides.
+  const pair = (row, yes, no, accent = true) => `<div class="btns"><button class="${accent ? "btn" : "gbtn"}" type="button" data-su="${row}:${yes[0]}">${yes[1]}</button><button class="gbtn" type="button" data-su="${row}:${no[0]}">${no[1]}</button></div>`;
+  const rec = t => `<div class="rec">Recommended: ${t}</div>`;
+  const out = rows.map(r => {
+    if (r === "index") return `<div class="srow"><div class="name">Library-wide dialogue search</div>
+      <div class="desc">Reads each title's subtitles once in the background, at low priority${d.worker.run_during_playback ? "" : ", and pauses while anyone is watching"}. Off, a title's dialogue is searchable once someone opens it.</div>
+      ${setupEst(d.worker.estimate)}${rec("On")}${pair("index", ["on", "Turn on"], ["off", "Leave off"])}</div>`;
+    if (r === "match") return `<div class="srow"><div class="name">Match subtitles to audio</div>
+      <div class="desc">For titles with more than one English audio track (dubs): listens to each and pairs it with its own subtitles, so dialogue matches the voices you hear. About 20 s of CPU per show or movie, once.</div>
+      <div class="strong-line">Downloads a 480 MB speech model.</div>
+      ${rec("On if your library has English dubs")}${pair("match", ["on", "Turn on"], ["off", "Leave off"], false)}</div>`;
+    if (r === "limits" && lim) return `<div class="srow"><div class="name">User limits</div>
+      <div class="desc">${lim}</div>${rec("Keep")}${pair("limits", ["keep", "Keep"], ["change", "Change"])}</div>`;
+    return "";
+  }).join("");
+  if (!out) { el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="card setup"><h2>Set up</h2>${out}<p class="err-line" role="alert">${esc(setupErr)}</p></div>`;
+  const est = $("suEst");
+  if (est) est.addEventListener("click", () => ixAct(() => ixApi("POST", "/estimate", {scope: "all"})));
+  el.querySelectorAll("[data-su]").forEach(b => b.addEventListener("click", async () => {
+    if (ix.busy) return;
+    const [row, answer] = b.dataset.su.split(":");
+    setupErr = "";
+    ix.busy = true; ix.seq++;
+    el.querySelectorAll("button").forEach(x => { x.disabled = true; });
+    try { ix.data = await call("PUT", "/api/admin/setup", {row, answer}); } catch (e) { setupErr = e.message; }
+    ix.busy = false;
+    renderIx(); schedule();
+    if (answer === "change" && !setupErr) {
+      // Change opens User management at Default limits.
+      const f = document.querySelector('[data-fold="s-us"]');
+      if (f && f.getAttribute("aria-expanded") !== "true") f.click();
+      $("defLimits").scrollIntoView({behavior: "smooth", block: "start"});
+    }
+  }));
+}
+
+function renderIx() {
+  const d = ix.data, k = d.counts;
+  const card = (key, label, extra, body) => `<div class="card foldcard"><h3>${foldBtn(key, label, extra)}</h3>
+    <div class="body" id="f-${key}"${foldOpen(key) ? "" : " hidden"}>${body}</div></div>`;
+  const gapsN = k.no_text + k.error;
+  const html = statusCard(d)
+    + card("c-reports", "Reports", k.reports_open ? ` <span class="count hot">${n0(k.reports_open)}</span>` : "", `<div id="repList">${reportRows()}</div>${marksFold()}`)
+    + card("c-gaps", "Gaps (no text)", gapsN ? ` <span class="count">${n0(gapsN)}</span>` : "",
+        `<input class="ix-in" id="gapQ" type="search" placeholder="Show, movie or file" autocomplete="off" aria-label="Search gaps" style="margin-top:10px">
+         <div id="gapList">${gapList()}</div>
+         ${k.error ? `<button class="linkbtn" id="ixRetry" type="button">Retry ${plural(k.error, "error")}</button>` : ""}`)
+    + card("c-tasks", "Task settings", "", taskSettings(d))
+    + card("c-tests", "Read part of the library", "", testRuns(d));
+  const focusId = document.activeElement && ["showQ", "gapQ"].includes(document.activeElement.id) ? document.activeElement.id : null;
+  const q = $("showQ") ? $("showQ").value : "", gq = $("gapQ") ? $("gapQ").value : ix.gapQ;
+  const was = barWidths($("ixBody"));
+  $("ixBody").innerHTML = html;
+  glideBars($("ixBody"), was);
+  if ($("showQ")) $("showQ").value = q;
+  if ($("gapQ")) $("gapQ").value = gq;
+  if (focusId && $(focusId)) $(focusId).focus();
+  if (ix.taskErr) flash(rowOf(ix.taskErr.row), ix.taskErr.msg);
+  bindFolds($("ixBody"));
+  bindIx();
+  badges();
+  renderSetup();
+}
+
+async function ixAct(fn, rowId = null) {
+  // One at a time: a second tap while the first is on its way would read the
+  // old state and be lost (On then Off on a slow link would leave the whole
+  // library reading). The task switches show as disabled until the answer.
+  if (ix.busy) return;
+  ix.err = ""; ix.taskErr = null; ix.busy = true; ix.seq++;   // a poll already on its way is now stale
+  document.querySelectorAll("[data-task]").forEach(b => { b.disabled = true; });
+  // A Task settings switch's error goes under its own row, and
+  // stays there through the polls' redraws until the next action.
+  try { ix.data = await fn(); } catch (e) { if (rowId) ix.taskErr = {row: rowId, msg: e.message}; else ix.err = e.message; }
+  ix.busy = false;
+  renderIx(); schedule();
+}
+let showTimer = null;
+function bindIx() {
+  const on = (id, f) => { const el = $(id); if (el) el.addEventListener("click", f); };
+  on("ixStop", () => ixAct(async () => {
+    const w = ix.data.worker;
+    let d = ix.data;
+    if (w.scope.scope !== "off") d = await ixApi("POST", "/stop");
+    if (w.match && w.match.on && ["matching", "loading", "fetching"].includes(w.match.state)) d = await ixApi("PUT", "/match", {on: false});
+    return d;
+  }));
+  document.querySelectorAll("[data-drop-next]").forEach(b => b.addEventListener("click", () =>
+    ixAct(() => ixApi("DELETE", `/next/${b.dataset.dropNext}`))));
+  on("ixOff", () => ixAct(() => ixApi("POST", "/stop")));
+  on("ixReclean", () => ixAct(() => ixApi("POST", "/reclean")));
+  on("ixReread", () => ixAct(() => ixApi("POST", "/reread")));
+  on("ixAnyway", () => ixAct(() => ixApi("POST", "/run-anyway", {on: true})));
+  on("ixPauseAgain", () => ixAct(() => ixApi("POST", "/run-anyway", {on: false})));
+  on("ixRetry", () => ixAct(async () => { const d = await ixApi("POST", "/retry"); await loadGaps(); return d; }));
+  on("matchInfo", () => { ix.info = !ix.info; renderIx(); });
+  document.querySelectorAll("[data-ls]").forEach(b => b.addEventListener("click", () => {
+    lsShow = lsShow === b.dataset.ls ? null : b.dataset.ls; renderIx();
+  }));
+  // No text and Errors open Gaps (All, or Errors), in view.
+  document.querySelectorAll("[data-gaps]").forEach(b => b.addEventListener("click", async () => {
+    folds.set("c-gaps", true);
+    ix.gapReason = b.dataset.gaps; ix.gapQ = "";
+    if ($("gapQ")) $("gapQ").value = "";
+    await loadGaps(); renderIx();
+    const g = document.querySelector('[data-fold="c-gaps"]');
+    if (g) g.scrollIntoView({behavior: "smooth", block: "start"});
+  }));
+  on("modelRemove", () => {
+    const mb = Math.round(((ix.data.model || {}).bytes || 0) / 1e6);
+    Ask.ask({title: "Remove speech model", opener: $("modelRemove"), label: "Remove model",
+             text: `Deletes the speech model${mb ? ` (${mb} MB)` : ""}. Switching Match subtitles to audio on downloads it again.`,
+             run: () => ixAct(() => ixApi("DELETE", "/model"))});
+  });
+  document.querySelectorAll("[data-mark] [data-mark-undo]").forEach(b => b.addEventListener("click", async () => {
+    const x = (ix.marks || [])[Number(b.closest("[data-mark]").dataset.mark)];
+    if (!x || ix.repBusy) return;
+    ix.repBusy = "mark"; renderIx();
+    try {
+      ix.marks = (await ixApi("POST", "/track-marks/undo", {kind: x.kind, path: x.path, stream_id: x.stream_id})).rows;
+      await loadReports();
+    } catch (e) { ix.err = e.message; }
+    ix.repBusy = null; renderIx(); schedule();
+  }));
+  document.querySelectorAll("[data-rep] [data-act]").forEach(b => b.addEventListener("click", () => {
+    const id = b.closest("[data-rep]").dataset.rep, act = b.dataset.act;
+    if (ix.repBusy) return;
+    if (act !== "dismiss") return repAct(id, act);
+    const r = ix.reports.find(x => String(x.id) === id);
+    Ask.ask({title: "Dismiss report", opener: b, label: "Dismiss",
+             text: `Closes the report${r && (r.title || r.file) ? ` on ${r.title || r.file}` : ""} with nothing changed. Closed reports aren't listed again.`,
+             run: () => repAct(id, act)});
+  }));
+  async function repAct(id, act) {
+    ix.repBusy = id; renderIx();
+    try {
+      ix.reports = (await ixApi("POST", `/reports/${id}`, {action: act})).rows;
+      ix.data = await ixApi("GET", "");
+      if (["skip", "mark_dialogue", "mark_commentary"].includes(act)) ix.marks = (await ixApi("GET", "/track-marks")).rows;
+    } catch (e) { ix.err = e.message; }
+    ix.repBusy = null; renderIx(); schedule();
+  }
+  document.querySelectorAll("[data-task]").forEach(b => b.addEventListener("click", () => {
+    if (ix.busy) return;
+    const on = b.getAttribute("aria-checked") !== "true", t = b.dataset.task;
+    b.setAttribute("aria-checked", String(on));
+    const w = ix.data.worker;
+    const go = t === "bg" ? () => on ? ixApi("PUT", "/scope", {scope: "all"}) : (w.scope.scope === "all" ? ixApi("POST", "/stop") : ixApi("GET", ""))
+      : t === "ocr" ? () => ixApi("PUT", "/ocr", {on})
+      : t === "match" ? () => ixApi("PUT", "/match", {on})
+      : () => ixApi("PUT", "/during-playback", {run: on});
+    ixAct(async () => { const d = await go(); setTimeout(() => flash(rowOf("t-" + t)), 0); return d; }, "t-" + t);
+  }));
+  const scNow = ix.data.worker.scope.scope;
+  const mode = ix.mode || (scNow === "show" || scNow === "folder" ? scNow : "show");
+  const body = () => mode === "show" ? {scope: "show", key: ix.show && ix.show.rating_key, label: ix.show && ix.show.title}
+    : {scope: "folder", key: ix.folder};
+  on("ixEstAll", () => ixAct(() => ixApi("POST", "/estimate", {scope: "all"})));
+  on("ixEst", () => ixAct(() => ixApi("POST", "/estimate", body())));
+  on("ixStart", () => ixAct(() => ixApi("PUT", "/scope", body())));
+  document.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => { ix.mode = b.dataset.mode; ix.err = ""; ix.picks = null; renderIx(); }));
+  bindGaps();
+  const gq = $("gapQ");
+  if (gq) gq.addEventListener("input", () => {
+    clearTimeout(gapTimer);
+    gapTimer = setTimeout(async () => {
+      const v = gq.value.trim();
+      if (v === ix.gapQ) return;
+      ix.gapQ = v; await loadGaps();
+      if ($("gapQ") && $("gapQ").value.trim() === v) renderGaps();
+    }, 250);
+  });
+  const sel = $("folderSel");
+  if (sel) sel.addEventListener("change", () => { ix.folder = sel.value || null; renderIx(); });
+  const q = $("showQ");
+  if (q) q.addEventListener("input", () => {
+    clearTimeout(showTimer);
+    const v = q.value.trim();
+    if (!v) { ix.picks = null; $("showPicks").innerHTML = ""; return; }
+    showTimer = setTimeout(async () => {
+      try {
+        const d = await ixApi("GET", "/shows?q=" + encodeURIComponent(v));
+        const now = $("showQ");
+        if (!now || now.value.trim() !== v) return;
+        ix.picks = {q: v, rows: d.rows};
+        $("showPicks").innerHTML = showPicks();
+        bindPicks();
+      } catch (e) { ix.err = e.message; renderIx(); }
+    }, 250);
+  });
+  bindPicks();
+}
+
+function bindPicks() {
+  const el = $("showPicks");
+  if (el) el.querySelectorAll(".pick").forEach(b => b.addEventListener("click", () => {
+    ix.show = ix.picks.rows[+b.dataset.i]; ix.picks = null;
+    if ($("showQ")) $("showQ").value = "";
+    renderIx();
+  }));
+}
+
+// Poll every 2 s while something moves, else every 15 s; not while the tab is hidden.
+function schedule() {
+  clearTimeout(ix.timer);
+  if (document.hidden) return;
+  // The first load failed (a locked index, a restart): try again.
+  if (!ix.data) { ix.timer = setTimeout(refresh, 15000); return; }
+  const w = ix.data.worker, busy = !["off", "idle"].includes(w.status.state)
+    || (w.estimate && w.estimate.state === "running") || (w.reclean && w.reclean.state !== "done")
+    || (w.match && ["matching", "loading", "fetching"].includes(w.match.state));
+  ix.timer = setTimeout(refresh, busy ? 2000 : 15000);
+}
+async function refresh() {
+  try {
+    const before = ix.data && ix.data.counts, seq = ix.seq;
+    const fresh = await ixApi("GET", "");
+    if (seq !== ix.seq || ix.busy) { schedule(); return; }   // an action answered meanwhile: its result stands
+    ix.data = fresh;
+    const k = ix.data.counts;
+    // Gaps: only while its card is open, and at most every 20 s during a read
+    // (otherwise every poll re-reads every page shown, even folded shut).
+    // Shut, it's marked stale and read again when opened.
+    if (!before || before.no_text !== k.no_text || before.error !== k.error || ix.gapLabelling) ix.gapsStale = true;
+    if (ix.gapsStale && gapsShown() && (!ix.gapsAt || Date.now() - ix.gapsAt > 20000 || ix.gapLabelling)) await loadGaps(false, true);
+    if (!before || before.reports_open !== k.reports_open) await loadReports();
+    const a = document.activeElement;
+    if (!(a && ["showQ", "folderSelBtn", "gapQ"].includes(a.id)) && !Pick.isOpen()) renderIx();
+  } catch (e) {
+    if (!ix.data) $("ixBody").innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+  }
+  schedule();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+
+// ---------- User management ----------
+// seq: a newer save or action was sent, so an older answer isn't drawn over it.
+const us = {data: null, open: null, err: "", busy: false, seq: 0};
+const usApi = (m, p, b) => call(m, "/api/admin/users" + p, b);
+const LIMIT_KEYS = [["max_height", "default_max_height"], ["max_clip_seconds", "default_max_clip_seconds"],
+                    ["confirm_above_seconds", "default_confirm_above_seconds"], ["max_temp_clips", "default_max_temp_clips"]];
+function renderDefaults() {
+  if (!st.specs.length) return;
+  const own = us.data && us.data.owner && us.data.owner.source === "own";
+  const ap = spec("apply_to_owner");
+  const rows = st.specs.filter(s => s.group === "users").map(s => settingRow(s)).join("")
+    + (ap ? (own
+      ? rowHtml({id: "set-apply_to_owner", name: esc(ap.label), cls: "dimrow",
+                 desc: `Server owner has own limits. <button class="linkbtn" type="button" id="toOwner">Server owner's limits</button>`,
+                 right: `<span class="meta">Own limits</span>`})
+      : settingRow(ap, {rec: ""})) : "");
+  $("defLimits").innerHTML = rows;
+  bindSettingRows($("defLimits"));
+  const to = $("toOwner");
+  if (to) to.addEventListener("click", () => { us.open = us.data.owner.id; renderUs(); document.querySelector(`[data-user="${CSS.escape(us.open)}"]`)?.scrollIntoView({block: "center"}); });
+}
+function userRow(u, owner) {
+  const d = us.data, open = us.open === u.id, L = u.limits || {};
+  const tag = owner ? `<span class="tag${u.source === "own" ? " amb" : ""}">${u.source === "own" ? "Own limits" : u.source === "default" ? "Default limits" : "No limits"}</span>`
+    : (u.source === "own" ? `<span class="tag amb">Own limits</span>` : "") + (u.blocked ? `<span class="tag">Blocked</span>` : "");
+  // The owner's own Plex name when known, marked Server owner (not "You").
+  const ownerName = u.username && u.username !== "owner" && u.username !== "admin" ? u.username : "";
+  const name = owner ? esc(ownerName || "Server owner") : esc(u.username);
+  const meta = owner ? (ownerName ? "Server owner" : "") : [`Last seen ${ago(u.last_seen)}`, u.held ? plural(u.held, "temporary clip") : "", u.active_jobs ? `${u.active_jobs} exporting` : ""].filter(Boolean).join(" · ");
+  const ini = (owner ? ownerName || "Server owner" : u.username || "?").trim()[0].toUpperCase();
+  const ava = u.thumb ? `<span class="ava"><img src="${esc(u.thumb)}" alt="" referrerpolicy="no-referrer"></span>` : `<span class="ava">${esc(ini)}</span>`;
+  let inner = "";
+  if (open) {
+    const keys = LIMIT_KEYS;
+    const anyOwn = keys.some(([k]) => L[k] != null);
+    const lim = keys.map(([k, sk]) => {
+      const s = spec(sk); if (!s) return "";
+      // The owner's unset rows mean no limit, or the defaults with Apply to owner (u.base).
+      const base = owner ? u.base : d.defaults, mine = L[k] != null, v = mine ? L[k] : base[k];
+      return rowHtml({id: `u-${u.id}-${k}`, name: esc(s.label), desc: mine ? `Default ${esc(fmtVal(k, base[k], s))}` : "",
+                      right: valHtml(`data-ulim="${k}" data-sk="${sk}"`, fmtVal(k, v, s), s.label, !mine, us.busy)});
+    }).join("");
+    // Plain subheadings, no folds: both are short.
+    const limFold = `<div class="subc"><h4 class="subh">Limits for this user</h4>
+      <div class="inner">${lim}
+        ${anyOwn ? `<div style="padding-top:6px"><button class="gbtn wide" type="button" data-uact="reset"${us.busy ? " disabled" : ""}>Reset to default limits</button></div>` : ""}</div></div>`;
+    const access = owner ? "" : `<div class="subc"><h4 class="subh">Remove access</h4>
+      <div class="inner">
+        <p>Sign out: logs the user out of Media Clips on all devices (forces reauthentication).</p>
+        <p>Block: logs the user out and refuses sign-in attempts until unblocked. ${esc(us.data.server || "Media server")} sharing settings aren't changed.</p>
+        <div class="btns"><button class="gbtn" type="button" data-uact="signout"${us.busy || !u.sessions ? " disabled" : ""}>Sign out</button>
+          <button class="gbtn${u.blocked ? "" : " danger"}" type="button" data-uact="${u.blocked ? "unblock" : "block"}"${us.busy ? " disabled" : ""}>${u.blocked ? "Unblock" : "Block"}</button></div></div></div>`;
+    inner = limFold + access;
+  }
+  return `<div class="user" data-user="${esc(u.id)}">
+    <button class="head" type="button" aria-expanded="${open}">${ava}<span class="who"><span>${name}${tag}</span><span class="n" style="display:block">${esc(meta)}</span></span></button>
+    ${inner}</div>`;
+}
+function renderUs() {
+  const d = us.data;
+  if (!d) return;
+  const n = d.users.length + 1;
+  $("usHead").textContent = `Signed in · ${n}`;
+  $("usBody").innerHTML = `<div class="card rows">${userRow(d.owner, true)}${d.users.map(u => userRow(u, false)).join("")}</div>
+    ${d.users.length ? "" : `<p class="meta">Nobody else has signed in yet.</p>`}
+    <p class="err-line" role="alert">${esc(us.err)}</p>`;
+  bindFolds($("usBody"));
+  $("usBody").querySelectorAll(".user > .head").forEach(b => b.addEventListener("click", () => {
+    const id = b.closest("[data-user]").dataset.user;
+    us.open = us.open === id ? null : id; renderUs();
+  }));
+  $("usBody").querySelectorAll("[data-uact]").forEach(b => b.addEventListener("click", () => usAct(b)));
+  $("usBody").querySelectorAll("[data-ulim]").forEach(b => b.addEventListener("click", () => {
+    const id = b.closest("[data-user]").dataset.user, k = b.dataset.ulim, s = spec(b.dataset.sk);
+    const u = id === d.owner.id ? d.owner : d.users.find(x => x.id === id);
+    const v = u.limits[k] != null ? u.limits[k] : (id === d.owner.id ? d.owner.base : d.defaults)[k];
+    Pick.open(pickerCfg(k, s, v, s.label, async nv => {
+      if (nv === v) return;                 // the value it already shows: nothing becomes their own
+      us.busy = true; us.err = "";
+      const done = saving(`u-${id}-${k}`), n = ++us.seq;
+      try { const r = await usApi("PUT", `/${id}`, {limits: {[k]: nv}}); if (n === us.seq) us.data = r; us.busy = false; renderUs(); renderDefaults(); done(); flash(rowOf(`u-${id}-${k}`)); }
+      catch (e) { done(); us.busy = false; renderUs(); flash(rowOf(`u-${id}-${k}`), e.message); }
+    }, b));
+  }));
+}
+function usAct(b) {
+  const id = b.closest("[data-user]").dataset.user, act = b.dataset.uact;
+  if (us.busy) return;
+  const d = us.data, u = id === d.owner.id ? d.owner : d.users.find(x => x.id === id);
+  const who = u && u.username && id !== d.owner.id ? u.username : id === d.owner.id ? "Server owner" : "This user";
+  const go = () => usRun(id, act);
+  // Block, Sign out and Reset have no undo from here: a statement and the action's button first.
+  if (act === "block") return Ask.ask({title: `Block ${who}`, opener: b, label: "Block", run: go,
+    text: `Sessions end now and Media Clips sign-in is refused until unblocked. ${d.server || "Media server"} sharing is unchanged.`});
+  if (act === "signout") return Ask.ask({title: `Sign out ${who}`, opener: b, label: "Sign out", run: go,
+    text: "Sessions end on all devices. Signing in again works."});
+  if (act === "reset") return Ask.ask({title: "Reset to default limits", opener: b, label: "Reset", run: go,
+    text: id === d.owner.id ? "Server owner's own limits are dropped." : `${who}'s own limits are dropped and the default limits apply.`});
+  go();
+}
+async function usRun(id, act) {
+  const run = act === "signout" ? () => usApi("POST", `/${id}/signout`)
+    : act === "reset" ? () => usApi("PUT", `/${id}`, {reset: true})
+    : () => usApi("PUT", `/${id}`, {blocked: act === "block"});
+  us.busy = true; us.err = ""; renderUs();
+  const n = ++us.seq;
+  try { const d = await run(); if (n === us.seq) us.data = d; } catch (e) { us.err = e.message; }
+  us.busy = false; renderUs(); renderDefaults();
+}
+async function loadUs() {
+  const n = us.seq;
+  try { const d = await usApi("GET", ""); if (n === us.seq) us.data = d; renderUs(); renderDefaults(); }
+  catch (e) { $("usBody").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
+
+// ---------- Server settings: the vault off (/clips is optional) ----------
+fetch("/api/me", {credentials: "same-origin"}).then(r => r.ok ? r.json() : null).then(m => {
+  const n = $("vaultOff");
+  if (n && m && m.limits && m.limits.vault === false) n.hidden = false;
+}).catch(() => {});
+
+// ---------- Diagnostics: the version (as the gear shows it) ----------
+fetch("/api/version", {credentials: "same-origin"}).then(r => r.ok ? r.json() : null).then(b => {
+  const n = $("dgVer");
+  if (!n || !b) return;
+  const when = b.built ? new Date(b.built * 1000).toLocaleString(undefined, {year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "?";
+  n.textContent = `${b.version} · built ${when}`;
+}).catch(() => {});
+
+// ---------- Diagnostics: Errors and Usage (telemetry.py), the file ----------
+const SCREENS = {history: "History", clip: "Clip", done: "Done", show: "Show", quick: "Quick clip", settings: "Settings", away: "App closed"};
+const scr = k => SCREENS[k] || k || "?";
+const secs = v => v == null ? "–" : v < 60 ? `${v} s` : `${Math.floor(v / 60)} min ${Math.round(v % 60)} s`;
+const stamp = t => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+function stepText(s) {
+  const k = s.kind, tg = esc(s.target || "");
+  if (k === "screen") return `<span class="k">left</span> ${esc(scr(s.screen))} <span class="k">after ${secs(s.value)}</span>`;
+  if (k === "tap") return `${esc(scr(s.screen))} <span class="k">tap</span> ${tg}`;
+  if (k === "rage") return `<span class="bad">${esc(scr(s.screen))} rage taps on ${tg}</span>`;
+  if (k === "error_shown") return `<span class="bad">${esc(scr(s.screen))} showed: ${tg}</span>`;
+  if (k === "api_error") return `<span class="bad">${esc(scr(s.screen))} ${s.value >= 500 ? "failed" : "refused"} (${s.value}): ${tg}</span>`;
+  if (k === "search") return `${esc(scr(s.screen))} <span class="k">search,</span> ${s.value ?? "?"} results`;
+  if (k === "action") return `${esc(scr(s.screen))} <span class="k">${tg}</span>`;
+  if (k === "export") return `<span class="${s.target === "error" ? "bad" : ""}">export ${tg}</span>${s.value != null ? ` <span class="k">${secs(s.value)}</span>` : ""}`;
+  return `${esc(k)} ${tg}`;
+}
+const stepsList = steps => steps.length
+  ? `<ul class="steps">${steps.map(s => `<li><time>${stamp(s.ts)}</time> ${stepText(s)}</li>`).join("")}</ul>`
+  : `<p class="meta">No steps recorded (usage off, or nothing before it).</p>`;
+const pr = {state: "open", data: null, open: null, rows: null, err: "", busy: false, copied: null};
+const BIG = ["ffmpeg_log", "traceback", "stack", "ffmpeg_cmd"];
+const LABELS = {title: "Title", file: "File", clip: "Clip", length_s: "Length (s)", height: "Output", encoder: "Encoder",
+  quality: "Quality", source_size: "Source", hdr: "HDR", dolby_vision: "Dolby Vision", subtitles: "Subtitles",
+  subtitle_codec: "Subtitle codec", image_subtitles: "Image subtitles", audio: "Audio", title_burn_in: "Title burn-in",
+  dest: "Saved to", exit_code: "Exit code", job: "Job", request: "Request", query: "Query", where: "Where",
+  status: "Status", path: "Call", rating_key: "Rating key", plan_error: "Plan error"};
+function detailHtml(rep) {
+  const d = rep.detail || {}, small = Object.keys(d).filter(k => !BIG.includes(k) && d[k] !== null && d[k] !== "");
+  const ua = rep.user_agent ? rep.user_agent.replace(/^Mozilla\/5\.0 /, "").slice(0, 90) : "";
+  return `<dl class="kv"><dt>When</dt><dd>${when(rep.ts)}</dd><dt>Who</dt><dd>${esc(rep.user || "server")}</dd>
+      ${rep.screen ? `<dt>Screen</dt><dd>${esc(scr(rep.screen))}</dd>` : ""}
+      ${small.map(k => `<dt>${esc(LABELS[k] || k)}</dt><dd>${esc(typeof d[k] === "boolean" ? (d[k] ? "yes" : "no") : d[k])}</dd>`).join("")}
+      ${ua ? `<dt>Device</dt><dd>${esc(ua)}</dd>` : ""}</dl>
+    ${BIG.filter(k => d[k]).map(k => `<p class="log-h">${esc({ffmpeg_log: "ffmpeg log", traceback: "Traceback", stack: "Stack", ffmpeg_cmd: "ffmpeg command"}[k])}</p><pre class="log">${esc(d[k])}</pre>`).join("")}
+    <p class="log-h">Steps before</p>${stepsList(rep.trail || [])}`;
+}
+function renderPr() {
+  const d = pr.data;
+  document.querySelectorAll("[data-prstate]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.prstate === pr.state)));
+  if (!d) return;
+  // Grey count only: Diagnostics never asks to be opened.
+  $("errCount").hidden = !d.open_groups;
+  $("errCount").textContent = n0(d.open_groups);
+  const head = d.on ? "" : `<p class="meta">Error reports are off.</p>`;
+  if (!d.rows.length) {
+    $("prBody").innerHTML = head + `<p class="meta">${pr.state === "open" ? "No open errors." : "Nothing here."}</p><p class="err-line" role="alert">${esc(pr.err)}</p>`;
+    return;
+  }
+  $("prBody").innerHTML = head + d.rows.map(g => {
+    const open = pr.open === g.fingerprint;
+    const who = g.users.length ? ` · ${esc(g.users.slice(0, 3).join(", "))}${g.users.length > 3 ? ` +${g.users.length - 3}` : ""}` : "";
+    return `<div class="item" data-fp="${g.fingerprint}">
+      <div class="t"><span class="src">${esc(g.source_label)}</span>${esc(g.message)}</div>
+      <div class="n"><b>${g.count}×</b>${who}${g.screen ? ` · ${esc(scr(g.screen))}` : ""} · last ${ago(g.last)}${g.count > 1 ? ` · first ${ago(g.first)}` : ""}${g.open ? "" : " · resolved"}</div>
+      <div class="btns">
+        <button class="gbtn" type="button" data-pract="copy"${pr.busy ? " disabled" : ""}>${pr.copied === g.fingerprint ? "✓ Copied" : "Copy for bug report"}</button>
+        <button class="gbtn" type="button" data-pract="${g.open ? "resolve" : "reopen"}"${pr.busy ? " disabled" : ""}>${g.open ? "Resolve" : "Reopen"}</button>
+      </div>
+      <div class="btns" style="justify-content:space-between">
+        <button class="linkbtn" type="button" data-pract="details"${pr.busy ? " disabled" : ""}>${open ? "Hide details" : "Details"}</button>
+        <button class="linkbtn" type="button" data-pract="delete" style="text-align:right"${pr.busy ? " disabled" : ""}>Delete</button></div>
+      ${open ? (pr.rows ? detailHtml(pr.rows[0]) + (pr.rows.length > 1 ? `<p class="log-h">Earlier</p><ul class="steps">${pr.rows.slice(1).map(r =>
+          `<li><time>${when(r.ts)}</time> ${esc(r.user || "server")}${r.screen ? ` <span class="k">${esc(scr(r.screen))}</span>` : ""}${r.detail && r.detail.title ? ` <span class="k">${esc(r.detail.title)}</span>` : ""}</li>`).join("")}</ul>` : "")
+        : `<p class="meta">Loading${DOTS}</p>`) : ""}
+      <pre class="log" data-copybox hidden></pre>
+    </div>`;
+  }).join("") + `<p class="err-line" role="alert">${esc(pr.err)}</p>`;
+  $("prBody").querySelectorAll("[data-pract]").forEach(b => b.addEventListener("click", () => prAct(b)));
+}
+async function copyError(fp, box) {
+  const r = await fetch(`/api/admin/diagnostics/error/${fp}`, {credentials: "same-origin"});
+  if (!r.ok) throw new Error(`Server error ${r.status}`);
+  const text = await r.text();
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {
+    // No clipboard (plain http, an old browser): the text shown, selected, to copy by hand.
+    const pre = box.querySelector("[data-copybox]");
+    pre.textContent = text; pre.hidden = false;
+    const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents(pre); sel.removeAllRanges(); sel.addRange(rg);
+    return false;
+  }
+}
+async function prAct(b) {
+  const box = b.closest("[data-fp]"), fp = box.dataset.fp, act = b.dataset.pract;
+  pr.err = "";
+  if (act === "copy") {
+    try { if (await copyError(fp, box)) { pr.copied = fp; renderPr(); setTimeout(() => { if (pr.copied === fp) { pr.copied = null; renderPr(); } }, 2000); } }
+    catch (e) { pr.err = e.message; renderPr(); }
+    return;
+  }
+  if (act === "details") {
+    if (pr.open === fp) { pr.open = null; renderPr(); return; }
+    pr.open = fp; pr.rows = null; renderPr();
+    try { pr.rows = (await call("GET", `/api/admin/problems/${fp}`)).rows; } catch (e) { pr.err = e.message; pr.open = null; }
+    renderPr(); return;
+  }
+  if (act === "delete") {
+    const g = ((pr.data && pr.data.rows) || []).find(x => x.fingerprint === fp), n = g ? g.count : 0;
+    Ask.ask({title: "Delete error group", opener: b, label: "Delete", run: () => prPost(fp, act),
+             text: `Deletes ${n ? plural(n, "report") : "every report"} in this group. Can't be undone.`});
+    return;
+  }
+  prPost(fp, act);
+}
+async function prPost(fp, act) {
+  pr.busy = true; renderPr();
+  try { pr.data = await call("POST", `/api/admin/problems/${fp}?state=${pr.state}`, {action: act}); if (pr.open === fp) pr.open = null; }
+  catch (e) { pr.err = e.message; }
+  pr.busy = false; renderPr();
+}
+async function loadPr() {
+  try { pr.data = await call("GET", `/api/admin/problems?state=${pr.state}`); renderPr(); }
+  catch (e) { $("prBody").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
+document.querySelectorAll("[data-prstate]").forEach(b => b.addEventListener("click", () => { pr.state = b.dataset.prstate; pr.open = null; renderPr(); loadPr(); }));
+
+// Usage: Keep usage (here, not in Server settings: only a developer turns it on), then the numbers.
+function renderKeepUsage() {
+  const s = spec("usage_days");
+  if (!s) return;
+  $("keepUsage").innerHTML = settingRow(s);
+  bindSettingRows($("keepUsage"));
+  $("ugCount").hidden = !!s.value;
+  if (!s.value) $("ugCount").textContent = "Off";
+}
+function shareCard(sh) {
+  if (!sh || !sh.count) return "";
+  const mb = b => b == null ? "" : ` · ${(b / 1048576).toFixed(1)} MB`;
+  const rows = sh.slowest.map(x => `<div class="tops">${when(x.ts)} · ${esc(x.format)}${mb(x.bytes)} · ${x.failed ? `<span class="bad">failed</span> after ` : ""}${secs(x.s)}${x.first_s != null ? ` · first byte ${secs(x.first_s)}` : ""}</div>`).join("");
+  return `<p class="log-h">Share download</p><dl class="stats four">
+      <div><dt>Downloads</dt><dd>${n0(sh.count)}</dd></div><div><dt>Median</dt><dd>${secs(sh.median_s)}</dd></div>
+      <div><dt>First byte</dt><dd>${secs(sh.median_first_s)}</dd></div><div><dt>Slow</dt><dd>${n0(sh.slow)}</dd></div></dl>
+    ${rows ? `<div class="item"><div class="sc-top"><b>Slow (${secs(5)}+) or failed</b></div>${rows}</div>` : ""}`;
+}
+const ug = {days: 7, data: null, who: null, steps: null, err: ""};
+function renderUg() {
+  const d = ug.data;
+  document.querySelectorAll("[data-ugdays]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.ugdays === ug.days)));
+  if (!d) return;
+  $("ugMore").hidden = !d.on && !d.events;
+  if (!d.events) { $("ugBody").innerHTML = `<p class="meta">${d.on ? "Nothing recorded in this period." : "Off. Nothing recorded."}</p>`; return; }
+  const ex = d.exports, sr = d.searches;
+  const trouble = s => {
+    const bits = [[s.quick_exits, "back-out"], [s.errors_shown, "error shown", "errors shown"], [s.rage, "rage tap"],
+                  [s.errors, "error report"], [s.refused, "request error"]]
+      .filter(([n]) => n).map(([n, w, pl]) => n === 1 ? `1 ${w}` : `${n0(n)} ${pl || w + "s"}`);
+    return bits.length ? `<div class="trouble">${bits.join(" · ")}</div>` : `<div class="trouble none">No trouble signs</div>`;
+  };
+  const tops = (label, list) => list.length ? `<div class="tops">${label}: ${list.map(([k, n]) => `<b>${esc(k)}</b> ${n}`).join(", ")}</div>` : "";
+  $("ugBody").innerHTML = `${d.on ? "" : `<p class="meta">Off. Showing what was kept.</p>`}
+    <dl class="stats"><div><dt>Exports</dt><dd>${n0(ex.done)}</dd></div><div><dt>Failed</dt><dd>${n0(ex.error)}</dd></div>
+      <div><dt>Cancelled</dt><dd>${n0(ex.cancelled)}</dd></div><div><dt>Searches</dt><dd>${n0(sr.total)}</dd></div>
+      <div><dt>No results</dt><dd>${sr.total ? Math.round(sr.empty / sr.total * 100) + "%" : "–"}</dd></div>
+      <div><dt>People</dt><dd>${n0(d.people.length)}</dd></div></dl>${shareCard(d.share)}
+    <p class="log-h">Screens, most trouble first</p>
+    ${d.screens.map(s => `<div class="item"><div class="sc-top"><b>${esc(scr(s.screen))}</b><span>${plural(s.views, "visit")} · ${plural(s.users, "person", "people")} · median ${secs(s.median_s)}</span></div>
+      ${trouble(s)}${tops("Rage taps on", s.rage_on)}${tops("Errors shown", s.shown_text)}${tops("Top taps", s.top_taps)}${tops("Then went to", s.next.map(([k, n]) => [scr(k), n]))}</div>`).join("")}
+    <p class="log-h">People</p>
+    ${d.people.map(p => `<div class="item" data-who="${esc(p.account)}">
+      <div class="sc-top"><b>${esc(p.user || p.account)}</b><span>last ${ago(p.last)}</span></div>
+      <div class="n">${plural(p.sessions, "visit")} · ${plural(p.exports, "export")}${p.failed ? ` · <span class="bad">${p.failed} failed</span>` : ""}${p.trouble ? ` · ${plural(p.trouble, "trouble sign")}` : ""}</div>
+      <div class="tops">Most: ${p.top_screens.map(([k, n]) => `<b>${esc(scr(k))}</b> ${n}`).join(", ") || "–"}</div>
+      <button class="linkbtn" type="button" data-ugwho="1">${ug.who === p.account ? "Hide steps" : "Latest steps"}</button>
+      ${ug.who === p.account ? (ug.steps ? stepsList(ug.steps) : `<p class="meta">Loading${DOTS}</p>`) : ""}</div>`).join("") || `<p class="meta">No one yet.</p>`}
+    <p class="err-line" role="alert">${esc(ug.err)}</p>`;
+  $("ugBody").querySelectorAll("[data-ugwho]").forEach(b => b.addEventListener("click", async () => {
+    const who = b.closest("[data-who]").dataset.who;
+    if (ug.who === who) { ug.who = null; renderUg(); return; }
+    ug.who = who; ug.steps = null; ug.err = ""; renderUg();
+    try { ug.steps = (await call("GET", `/api/admin/usage/${who}`)).steps; } catch (e) { ug.err = e.message; ug.who = null; }
+    renderUg();
+  }));
+}
+async function loadUg() {
+  try { ug.data = await call("GET", `/api/admin/usage?days=${ug.days}`); renderUg(); }
+  catch (e) { $("ugBody").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+}
+document.querySelectorAll("[data-ugdays]").forEach(b => b.addEventListener("click", () => { ug.days = +b.dataset.ugdays; ug.who = null; renderUg(); loadUg(); }));
+
+// Tautulli is required: what's wrong with it, at the top, until fixed.
+async function loadTau() {
+  try {
+    const d = await call("GET", "/api/admin/tautulli");
+    $("tauWarn").hidden = d.ok;
+    if (!d.ok) $("tauWarn").innerHTML = `<b>Tautulli not working</b>${esc(d.error)}
+      History, Now playing, posters and clips all need it.`;
+  } catch {}
+}
+
+// Library folders the container can't see: no clips from them until each
+// is mounted at the media server's own path.
+async function loadMediaFolders() {
+  try {
+    const m = (await call("GET", "/api/admin/media-folders")).missing || [];
+    $("mediaWarn").hidden = !m.length;
+    if (m.length) $("mediaWarn").innerHTML = `<b>Library folders not visible</b>`
+      + m.map(x => `${esc(x.title)} · ${esc(x.folder)}: ${esc(x.why)}<br>`).join("")
+      + `No clips from these until each is mounted under volumes in compose, at the same path the media server uses.`;
+  } catch {}
+}
+
+bindFolds(document);
+loadTau();
+loadMediaFolders();
+loadSettings().then(loadUs);
+loadHw();
+refresh();
+loadPr();
+loadUg();
+</script>
+</body>
+</html>

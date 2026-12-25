@@ -1,0 +1,12 @@
+# Versions: constraints.txt pins these and everything they pull in.
+fastapi==0.165.0
+uvicorn==0.54.0
+pillow==13.0.0
+# Whisper Identify (listen.py): only imported when Match subtitles to audio
+# is switched on. About 370 MB installed (PyAV's own ffmpeg libraries,
+# CTranslate2, onnxruntime for the voice detector, numpy); the model itself (~480 MB, pinned: listen.MODEL_REVISION)
+# is fetched into /config/whisper-models on switch-on, never baked in.
+# Pinned: the matching thresholds were measured with this version. It stays
+# in the one image: installing code at run time on switch-on, or keeping a
+# second image, costs more than about 370 MB of idle disk.
+faster-whisper==1.2.1

@@ -1,0 +1,19 @@
+# secrets / local config — never commit
+.env
+*.env
+config/
+*.db
+*.sqlite*
+
+# media (test clips, thumbnails)
+*.mp4
+*.mkv
+*.srt
+*.ass
+# ...except the synthetic test fixtures (tests/testdata/ocr_sample.srt)
+!tests/testdata/*.srt
+
+# python junk
+__pycache__/
+*.pyc
+.venv/

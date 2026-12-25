@@ -1,0 +1,22 @@
+# title<TAB>year<TAB>expected folder<TAB>expected slug (optional)
+# The naming rules (docs/spec/output.md -> Folder). naming.py must pass this
+# file; change it first if a rule changes.
+Ember Road: New Haven	2010	Ember Road - New Haven (2010)	Ember-Road-New-Haven
+Tide/Zero	2011	Tide-Zero (2011)	Tide-Zero
+GRIMHOLD™	2016	GRIMHOLD (2016)	GRIMHOLD
+Keeper's Oath® Voyage	2018	Keeper's Oath Voyage (2018)	Keeper's-Oath-Voyage
+Lantern Signal 3017	2015	Lantern Signal 3017 (2015)	Lantern-Signal-3017
+Saltmarsh (2021)	2021	Saltmarsh (2021)	Saltmarsh-(2021)
+The Depot (US)	2007	The Depot (US) (2007)	The-Depot-(US)
+Why Not...?	2021	Why Not... (2021)	Why-Not
+Drip, Drip... Splash!	2021	Drip, Drip... Splash! (2021)	Drip,-Drip...-Splash!
+Sky Lanterns: Part Two - A New Dawn	1994	Sky Lanterns - Part Two - A New Dawn (1994)	Sky-Lanterns-Part-Two-A-New-Dawn
+Up/Down: The Tide Comes In	1983	Up-Down - The Tide Comes In (1983)	Up-Down-The-Tide-Comes-In
+Who Painted "Harold Hare"	1991	Who Painted Harold Hare (1991)	Who-Painted-Harold-Hare
+  Spaces   Everywhere  	1999	Spaces Everywhere (1999)	Spaces-Everywhere
+.net//Code	2004	net--Code (2004)	net-Code
+Captain Hale's Harbour	-	Captain Hale's Harbour
+No Year Film		No Year Film	No-Year-Film
+Bad Year	20xx	Bad Year	Bad-Year
+Back\Slash: Test	2020	Back-Slash - Test (2020)	Back-Slash-Test
+Ends With Dot.	2001	Ends With Dot. (2001)	Ends-With-Dot

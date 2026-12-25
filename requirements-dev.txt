@@ -1,0 +1,5 @@
+# For running the tests: the app's packages, plus what only the tests use.
+# pip install -r requirements-dev.txt -c constraints.txt
+# Also needed on the machine: ffmpeg/ffprobe and Tesseract with its English model.
+-r requirements.txt
+httpx

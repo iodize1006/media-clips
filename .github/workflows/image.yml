@@ -1,0 +1,111 @@
+# The container image, built and published to GitHub's registry (ghcr.io).
+#
+# Release: push a tag matching VERSION (v1.0.0). Publishes :1.0.0, :1.0, :1
+# and :latest of ghcr.io/<owner>/media-clips. A tag with a suffix (v1.1.0-rc.1)
+# publishes only its own exact version. Runs in the public repository only: the
+# registry ties a package to the repository that first publishes it.
+#
+# Test build: Actions -> Image -> Run workflow. Publishes
+# ghcr.io/<owner>/media-clips-test:latest, a separate package.
+name: Image
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Names and tags
+        env:
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          image="ghcr.io/$(echo "$REPO" | tr '[:upper:]' '[:lower:]')"
+          if [ "$EVENT" = workflow_dispatch ]; then
+            tags="$image-test:latest"
+          else
+            if [ "$PRIVATE" != false ]; then
+              echo "::error::Releases are published from the public repository. For a test image: Actions -> Image -> Run workflow."
+              exit 1
+            fi
+            if [ "$REF_NAME" != "v$version" ]; then
+              echo "::error::The tag is $REF_NAME but VERSION says $version."
+              exit 1
+            fi
+            tags="$image:$version"
+            if [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+              tags="$tags $image:${BASH_REMATCH[1]}.${BASH_REMATCH[2]} $image:${BASH_REMATCH[1]} $image:latest"
+            fi
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAGS=$tags" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          docker build -t media-clips:build \
+            --label "org.opencontainers.image.title=Media Clips" \
+            --label "org.opencontainers.image.description=Find and cut clips from your own media library" \
+            --label "org.opencontainers.image.source=$SOURCE" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
+            .
+
+      # With no settings the app stays up and answers every address with its
+      # setup page: enough to show the image starts and nothing is missing.
+      - name: Check that it starts
+        run: |
+          set -euo pipefail
+          test "$(docker run --rm media-clips:build cat VERSION)" = "$VERSION"
+          docker run --rm media-clips:build sh -c \
+            'ffmpeg -hide_banner -version | head -1 && tesseract --version 2>&1 | head -1 && python3 -c "import faster_whisper"'
+          docker run -d --name check -p 127.0.0.1:2547:2547 media-clips:build
+          for _ in $(seq 30); do
+            page=$(curl -s http://127.0.0.1:2547/ || true)
+            if grep -q "Media Clips can't start" <<< "$page"; then
+              echo "It starts, and says what's missing."
+              docker rm -f check > /dev/null
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs check
+          echo "::error::The container didn't answer with its setup page."
+          exit 1
+
+      - name: Publish
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for tag in $TAGS; do
+            docker tag media-clips:build "$tag"
+            docker push "$tag"
+          done
+          docker logout ghcr.io
+          {
+            echo "### Published"
+            for tag in $TAGS; do echo "- \`$tag\`"; done
+          } >> "$GITHUB_STEP_SUMMARY"

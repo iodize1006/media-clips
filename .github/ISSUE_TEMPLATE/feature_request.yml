@@ -1,0 +1,39 @@
+name: Feature request
+description: An idea for Media Clips.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Media Clips is maintained in spare time, so not every idea gets built. The README's Limitations and Roadmap lists what's planned and what's out of scope. If an issue for the idea already exists, a 👍 on it counts more than a new one.
+
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Before filing
+      options:
+        - label: I searched the existing issues (open and closed).
+          required: true
+        - label: It isn't listed under Project Scope Decisions in the README.
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What it's for
+      description: What you're trying to do, and what gets in the way today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: How it could work. Sketches or screenshots of other apps welcome.
+    validations:
+      required: true
+
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mc-build" content="">
+<meta name="theme-color" content="#121417">
+<title>Media Clips</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/app.css">
+<!-- The page's modules, fetched together (each still runs in its load order). -->
+<link rel="modulepreload" href="/js/core.js">
+<link rel="modulepreload" href="/js/expand.js">
+<link rel="modulepreload" href="/js/trackpick.js">
+<link rel="modulepreload" href="/js/usage.js">
+<link rel="modulepreload" href="/js/account.js">
+<link rel="modulepreload" href="/js/util.js">
+<link rel="modulepreload" href="/js/devpanel.js">
+<link rel="modulepreload" href="/js/shared.js">
+<link rel="modulepreload" href="/js/search.js">
+<link rel="modulepreload" href="/js/history.js">
+<link rel="modulepreload" href="/js/ui.js">
+<link rel="modulepreload" href="/js/clip/clip.js">
+<link rel="modulepreload" href="/js/clip/tracks.js">
+<link rel="modulepreload" href="/js/clip/preview.js">
+<link rel="modulepreload" href="/js/clip/export.js">
+<link rel="modulepreload" href="/js/clip/range.js">
+<link rel="modulepreload" href="/js/clip/refine.js">
+<link rel="modulepreload" href="/js/clip/find.js">
+<link rel="modulepreload" href="/js/clip/frames.js">
+<link rel="modulepreload" href="/js/clip/lines.js">
+<link rel="modulepreload" href="/js/stills.js">
+<link rel="modulepreload" href="/js/quick.js">
+<link rel="modulepreload" href="/js/done.js">
+<link rel="modulepreload" href="/js/show.js">
+<link rel="modulepreload" href="/js/settings.js">
+<link rel="modulepreload" href="/js/main.js">
+</head>
+<body>
+<main id="app"><div class="msg err boot-fail" id="bootFail" hidden>Couldn't load the app. <button class="btn" type="button" onclick="location.reload()">Reload</button></div></main>
+<!-- Without this, a page file that fails to load (or never starts) leaves a blank screen, and the installed app has no reload button. main.js draws over this. -->
+<script>
+  window.__bootFail = function () { var b = document.getElementById("bootFail"); if (b && b.parentNode) b.hidden = false; };
+  setTimeout(function () { if (!window.__booted) window.__bootFail(); }, 15000);   /* files loaded but main.js never ran */
+</script>
+<script type="module" src="/js/main.js" onerror="window.__bootFail()"></script>
+</body>
+</html>

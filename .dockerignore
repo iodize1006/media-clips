@@ -1,0 +1,59 @@
+# Files Docker leaves out of the image when it runs COPY . /app
+# Git history and repo files: not needed at runtime
+.git/
+.gitignore
+.dockerignore
+
+# Secrets and local data, in case one ever lands in this folder
+.env
+*.env
+config/
+*.db
+*.sqlite*
+
+# Python cache and backups
+__pycache__/
+*.pyc
+*.bak
+
+# Test media and scratch output
+share/
+*.mp4
+*.mkv
+
+# Tests and their files: in the image, a run of
+# several test files at once could write to the live /config database.
+tests/
+
+# Docs: not needed in the image
+docs/
+
+# Dev-only files. tools/ ships only the
+# scripts meant to run on the server with docker exec; the page checks,
+# the mock server stay in the checkout.
+AGENTS.md
+DEVELOPING.md
+pyproject.toml
+eslint.config.js
+.github/
+deploy/
+requirements-dev.txt
+tools/*
+!tools/cut_gaps.py
+!tools/gif_caption_variants.py
+!tools/gif_vfr_probe.py
+!tools/go_public_check.py
+!tools/index_compact_measure.py
+!tools/index_missing.py
+!tools/index_try.py
+!tools/library_measure.py
+!tools/library_sweep.py
+!tools/match_report.py
+!tools/smaller_short_test.py
+!tools/subs_survey.py
+!tools/sweep_explain.py
+!tools/track_survey.py
+!tools/ts_start_probe.py
+
+# Icon sources and the light / one-colour sets kept for later (the served icons are in static/)
+assets/

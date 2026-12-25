@@ -1,0 +1,487 @@
+1
+00:00:01,000 --> 00:00:03,450
+The lamp needs oil before sundown.
+
+2
+00:00:03,750 --> 00:00:06,350
+Did you bring the spare wicks from town?
+
+3
+00:00:06,650 --> 00:00:09,225
+<i>The fog came in early that year.</i>
+
+4
+00:00:09,525 --> 00:00:12,000
+I counted eleven ships before noon.
+
+5
+00:00:12,300 --> 00:00:14,750
+Write it down in the keeper's log.
+
+6
+00:00:15,050 --> 00:00:17,450
+Nobody comes out here in winter.
+
+7
+00:00:17,750 --> 00:00:20,225
+The supply boat is three days late.
+
+8
+00:00:20,525 --> 00:00:22,775
+Then we ration the coffee.
+
+9
+00:00:23,075 --> 00:00:25,175
+You always say that.
+
+10
+00:00:25,475 --> 00:00:27,600
+And I always mean it.
+
+11
+00:00:27,900 --> 00:00:30,650
+<i>Father kept the light for thirty years.</i>
+
+12
+00:00:30,950 --> 00:00:33,400
+Hand me the wrench, the brass one.
+
+13
+00:00:33,700 --> 00:00:36,125
+This hinge has rusted shut again.
+
+14
+00:00:36,425 --> 00:00:39,075
+Mind the stairs, the seventh one is loose.
+
+15
+00:00:39,375 --> 00:00:41,575
+I fixed it last Tuesday.
+
+16
+00:00:41,875 --> 00:00:44,325
+Then it came loose last Wednesday.
+
+17
+00:00:44,625 --> 00:00:46,925
+Is that thunder or the surf?
+
+18
+00:00:47,225 --> 00:00:49,200
+Both, probably.
+
+19
+00:00:49,500 --> 00:00:52,250
+We should close the shutters on the east side.
+
+20
+00:00:52,550 --> 00:00:55,275
+<i>She never liked the sound of the bell.</i>
+
+21
+00:00:55,575 --> 00:00:57,825
+Can you hear that? Listen.
+
+22
+00:00:58,125 --> 00:01:00,225
+It's only the gulls.
+
+23
+00:01:00,525 --> 00:01:02,800
+Gulls don't knock on doors.
+
+24
+00:01:03,100 --> 00:01:05,225
+Stay here. I'll look.
+
+25
+00:01:05,525 --> 00:01:07,775
+Take the lantern with you.
+
+26
+00:01:08,075 --> 00:01:10,300
+There's no one out there.
+
+27
+00:01:10,600 --> 00:01:12,975
+Then who left these footprints?
+
+28
+00:01:13,275 --> 00:01:15,575
+They lead down to the water.
+
+29
+00:01:15,875 --> 00:01:18,100
+And they don't come back.
+
+30
+00:01:18,400 --> 00:01:21,025
+We tell the harbor master in the morning.
+
+31
+00:01:21,325 --> 00:01:23,600
+{\an8}Radio channel sixteen
+
+32
+00:01:23,900 --> 00:01:26,000
+He won't believe us.
+
+33
+00:01:26,300 --> 00:01:28,675
+He believed us about the whale.
+
+34
+00:01:28,975 --> 00:01:31,650
+That was different. Everyone saw the whale.
+
+35
+00:01:31,950 --> 00:01:34,275
+Turn the lens a quarter turn.
+
+36
+00:01:34,575 --> 00:01:36,550
+Slower. Slower.
+
+37
+00:01:36,850 --> 00:01:38,975
+There. Now it's even.
+
+38
+00:01:39,275 --> 00:01:42,225
+<i>The beam reached twenty miles on a clear night.</i>
+
+39
+00:01:42,525 --> 00:01:44,950
+♪ Over the water, over the foam ♪
+
+40
+00:01:45,250 --> 00:01:47,350
+Please stop singing.
+
+41
+00:01:47,650 --> 00:01:49,875
+You loved that song once.
+
+42
+00:01:50,175 --> 00:01:52,450
+Once is the important word.
+
+43
+00:01:52,750 --> 00:01:55,125
+The barometer is dropping fast.
+
+44
+00:01:55,425 --> 00:01:57,250
+How fast?
+
+45
+00:01:57,550 --> 00:01:59,900
+Faster than I've ever seen it.
+
+46
+00:02:00,200 --> 00:02:02,450
+Bring the chickens inside.
+
+47
+00:02:02,750 --> 00:02:04,650
+All of them?
+
+48
+00:02:04,950 --> 00:02:06,850
+All of them.
+
+49
+00:02:07,150 --> 00:02:09,350
+Even the one that bites?
+
+50
+00:02:09,650 --> 00:02:12,000
+Especially the one that bites.
+
+51
+00:02:12,300 --> 00:02:14,875
+I found a letter under the floorboards.
+
+52
+00:02:15,175 --> 00:02:17,350
+Who is it addressed to?
+
+53
+00:02:17,650 --> 00:02:19,950
+To whoever keeps this light.
+
+54
+00:02:20,250 --> 00:02:22,250
+That's us, then.
+
+55
+00:02:22,550 --> 00:02:24,500
+Read it aloud.
+
+56
+00:02:24,800 --> 00:02:27,575
+"If you are reading this, the storm is coming."
+
+57
+00:02:27,875 --> 00:02:30,100
+That's a little dramatic.
+
+58
+00:02:30,400 --> 00:02:32,675
+It's dated forty years ago.
+
+59
+00:02:32,975 --> 00:02:35,275
+Then the storm is very late.
+
+60
+00:02:35,575 --> 00:02:37,575
+Or very patient.
+
+61
+00:02:37,875 --> 00:02:40,825
+<i>We laughed, but neither of us slept that night.</i>
+
+62
+00:02:41,125 --> 00:02:43,425
+Wake up. The light went out.
+
+63
+00:02:43,725 --> 00:02:46,050
+What do you mean it went out?
+
+64
+00:02:46,350 --> 00:02:48,800
+I mean it's dark. Completely dark.
+
+65
+00:02:49,100 --> 00:02:51,425
+The oil was full an hour ago.
+
+66
+00:02:51,725 --> 00:02:53,925
+Then someone emptied it.
+
+67
+00:02:54,225 --> 00:02:56,450
+Get the matches. Quickly.
+
+68
+00:02:56,750 --> 00:02:58,875
+My hands are shaking.
+
+69
+00:02:59,175 --> 00:03:01,175
+Give them to me.
+
+70
+00:03:01,475 --> 00:03:03,475
+There. It's lit.
+
+71
+00:03:03,775 --> 00:03:05,825
+Look at the water.
+
+72
+00:03:06,125 --> 00:03:08,100
+Is that a boat?
+
+73
+00:03:08,400 --> 00:03:10,475
+No lights, no flag.
+
+74
+00:03:10,775 --> 00:03:13,275
+It's heading straight for the rocks.
+
+75
+00:03:13,575 --> 00:03:15,850
+Ring the bell! Ring it now!
+
+76
+00:03:16,150 --> 00:03:18,125
+I'm ringing it!
+
+77
+00:03:18,425 --> 00:03:20,400
+Ring it louder!
+
+78
+00:03:20,700 --> 00:03:23,100
+It's turning. It's turning away.
+
+79
+00:03:23,400 --> 00:03:26,150
+<i>We never learned the name of that boat.</i>
+
+80
+00:03:26,450 --> 00:03:28,450
+Morning already?
+
+81
+00:03:28,750 --> 00:03:31,100
+You fell asleep on the stairs.
+
+82
+00:03:31,400 --> 00:03:33,500
+Did I miss anything?
+
+83
+00:03:33,800 --> 00:03:36,050
+The harbor master came by.
+
+84
+00:03:36,350 --> 00:03:38,350
+What did he say?
+
+85
+00:03:38,650 --> 00:03:41,425
+He said there's no record of a boat last night.
+
+86
+00:03:41,725 --> 00:03:43,875
+Of course there isn't.
+
+87
+00:03:44,175 --> 00:03:46,625
+He also said the letter is a fake.
+
+88
+00:03:46,925 --> 00:03:48,975
+How would he know?
+
+89
+00:03:49,275 --> 00:03:51,700
+Because his grandfather wrote it.
+
+90
+00:03:52,000 --> 00:03:54,650
+That old man had a strange sense of humor.
+
+91
+00:03:54,950 --> 00:03:57,375
+Apparently it runs in the family.
+
+92
+00:03:57,675 --> 00:04:00,150
+We need more paint for the railing.
+
+93
+00:04:00,450 --> 00:04:02,375
+Red or white?
+
+94
+00:04:02,675 --> 00:04:04,900
+White. Red was a mistake.
+
+95
+00:04:05,200 --> 00:04:07,250
+You chose the red.
+
+96
+00:04:07,550 --> 00:04:10,225
+I know. That's how I know it was a mistake.
+
+97
+00:04:10,525 --> 00:04:12,925
+The tide tables are wrong again.
+
+98
+00:04:13,225 --> 00:04:15,275
+Wrong by how much?
+
+99
+00:04:15,575 --> 00:04:17,700
+About twenty minutes.
+
+100
+00:04:18,000 --> 00:04:20,450
+Write a complaint to the ministry.
+
+101
+00:04:20,750 --> 00:04:22,950
+I wrote one last spring.
+
+102
+00:04:23,250 --> 00:04:25,250
+Did they answer?
+
+103
+00:04:25,550 --> 00:04:27,800
+They sent new tide tables.
+
+104
+00:04:28,100 --> 00:04:29,975
+Wrong ones?
+
+105
+00:04:30,275 --> 00:04:32,500
+Wrong in a different way.
+
+106
+00:04:32,800 --> 00:04:36,000
+<i>Some mornings the island felt like the edge of the world.</i>
+
+107
+00:04:36,300 --> 00:04:38,700
+Do you ever think about leaving?
+
+108
+00:04:39,000 --> 00:04:40,925
+Every winter.
+
+109
+00:04:41,225 --> 00:04:43,250
+And every spring?
+
+110
+00:04:43,550 --> 00:04:45,800
+Every spring I forget why.
+
+111
+00:04:46,100 --> 00:04:48,075
+Pass the bread.
+
+112
+00:04:48,375 --> 00:04:50,250
+It's stale.
+
+113
+00:04:50,550 --> 00:04:52,875
+Everything out here is stale.
+
+114
+00:04:53,175 --> 00:04:55,150
+Except the air.
+
+115
+00:04:55,450 --> 00:04:57,425
+Except the air.
+
+116
+00:04:57,725 --> 00:05:00,275
+I'm going to check the lamp once more.
+
+117
+00:05:00,575 --> 00:05:02,950
+You checked it ten minutes ago.
+
+118
+00:05:03,250 --> 00:05:05,475
+Then I'll check it again.
+
+119
+00:05:05,775 --> 00:05:07,650
+Good night.
+
+120
+00:05:07,950 --> 00:05:09,825
+Good night.
+
+121
+00:05:10,125 --> 00:05:13,150
+<i>The light turned all night, the way it always had.</i>
+
+122
+00:05:13,450 --> 00:05:15,850
+Somebody had to keep it burning.

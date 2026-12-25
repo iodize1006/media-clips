@@ -1,0 +1,95 @@
+name: Bug report
+description: Something in Media Clips doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Before filing
+      options:
+        - label: I searched the existing issues (open and closed) and the README's Limitations and Roadmap.
+          required: true
+        - label: I'm on the latest release.
+          required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+      placeholder: |
+        1. Searched a line and opened the result
+        2. Set Start and End, tapped Export
+        3. Export stopped at 40% with "..."
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The grey line at the bottom of the settings (gear) panel, e.g. "Media Clips 1.0.0".
+    validations:
+      required: true
+
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it happens
+      multiple: true
+      options:
+        - Android, Chrome or the installed app
+        - Android, Firefox
+        - iPhone or iPad, Safari or the installed app
+        - Desktop browser
+        - Server side (exports, the dialogue index, /admin, start-up)
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Device and browser
+      placeholder: e.g. Pixel 8, Chrome 143 / Windows 11, Firefox 146
+
+  - type: dropdown
+    id: gpu
+    attributes:
+      label: GPU on the server
+      options:
+        - Intel (Quick Sync / VA-API)
+        - AMD (VA-API)
+        - NVIDIA
+        - None (CPU only)
+        - Not sure
+
+  - type: input
+    id: host
+    attributes:
+      label: Host
+      placeholder: e.g. Debian 13 with Docker 29, Unraid 7, Docker Desktop on Windows
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        /admin → Diagnostics → Diagnostics file → Download, attached here. Tokens, API keys, IPs, emails and usernames are redacted, but file names are kept: read it before posting.
+        For an error listed under Errors, its Copy for bug report text helps too.
+    validations:
+      required: false
+
+  - type: textarea
+    id: hwtest
+    attributes:
+      label: Hardware test output (exports and GPU problems only)
+      description: |
+        The printed lines of `hwtest.py` on the file that fails:
+        `docker exec media-clips python3 hwtest.py "/path/inside/the/container/file.mkv"`
+      render: text
+
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots or a screen recording help a lot with anything on screen.

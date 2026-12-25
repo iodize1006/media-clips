@@ -1,0 +1,40 @@
+# Media Clips. Setup steps: the README's Install section.
+services:
+  media-clips:
+    image: ghcr.io/iodize1006/media-clips:1   # version 1, with its updates
+    container_name: media-clips
+    user: "1000:1000"                   # owner of your media files: id -u, id -g
+    env_file: media-clips.env
+    environment:
+      TZ: Etc/UTC                       # your time zone, e.g. Europe/London
+    devices:
+      - /dev/dri:/dev/dri               # Intel or AMD GPU; remove with no GPU
+    group_add:
+      - "110"                           # your render group's number only: getent group render | cut -d: -f3
+    # NVIDIA instead (needs the NVIDIA Container Toolkit; remove devices and group_add):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    volumes:
+      - ./media-clips/config:/config    # settings, sign-ins, the dialogue index
+      - ./media-clips/share:/share      # temporary clips
+      - /path/to/media:/data/media:ro   # a library folder, at the same path Plex sees it
+      # - /path/to/4k:/data/4k:ro       # one line per extra library folder
+      # - /path/to/clips:/clips         # optional vault: Keep in vault saves clips here
+    tmpfs:
+      - /tmp:size=2g,mode=1777          # scratch in RAM; counts toward mem_limit
+    mem_limit: 4g
+    # networks: [your-network]          # Plex and Tautulli's network, if it has a name
+    restart: unless-stopped
+    # Without a reverse proxy only. Never forward this port to the internet.
+    # ports:
+    #   - "2547:2547"
+
+# Its own compose file only: declare Plex and Tautulli's network here too.
+# networks:
+#   your-network:
+#     external: true
