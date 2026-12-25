@@ -26,11 +26,17 @@ jobs:
         run: pip install -r requirements-dev.txt -c constraints.txt ruff
       - name: Lint (Python)
         run: ruff check .
-      - name: Known security holes in the pinned packages
-        run: |
-          pip install pip-audit
-          pip-audit -r constraints.txt --no-deps --disable-pip
       - name: Lint (page)
         run: npx --yes eslint@9 static/js
       - name: Unit tests
         run: python3 tools/run_tests.py
+      # Last, so a newly published advisory never hides the tests' result.
+      # Ignored: advisories checked by hand that can't affect the app and have
+      # no fixed release yet. Drop each once the fix is out.
+      #   CVE-2026-137940: a crash in Pillow's ImageMath, which neither the app
+      #   nor its packages use. Fixed after 13.0.0.
+      - name: Known security holes in the pinned packages
+        if: ${{ !cancelled() }}
+        run: |
+          pip install pip-audit
+          pip-audit -r constraints.txt --no-deps --disable-pip --ignore-vuln CVE-2026-137940
