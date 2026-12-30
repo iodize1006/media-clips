@@ -779,8 +779,9 @@ function capOver(t) {
   // both ends: with only the start read ahead, where one line ends as the
   // next starts both would show, stacked.
   // A caption reaching End stays on through the held last frame, which is
-  // read at or just past End.
-  const at = t + .02, end = st.end;
+  // read at or just past End. (Reaching it to the ms: a caption's end is
+  // rounded to one, which can fall just short of End.)
+  const at = t + .02, end = st.end - .001;
   const text = show ? (captionBody() || []).filter(l => at >= l.start && (at < l.end || l.end >= end))
     .map(l => l.text).join("\n") : "";
   box.hidden = !text;
