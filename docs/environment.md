@@ -25,6 +25,7 @@ Every variable Media Clips reads from `media-clips.env` (the compose file's `env
 | `PUBLIC_URL` | | This app's address (`https://clips.example.com`), removed from diagnostics files |
 | `LOG_FILE` | `1` | `0`: no log file in `/config/logs`, the container log only |
 | `PORT` | `2547` | The port inside the container. A clash on the host is fixed in compose's `ports:` line instead |
+| `APP_VARIANT` | | For a second copy of the app beside your main one: `dev` or `demo` gives it its own name and home screen icon. Install it on a phone after setting this; an app installed earlier keeps the old name and icon until its browser updates it |
 | `MEDIA_ROOTS` | | Replaces the list of allowed media folders, which is read from Plex's movie and show libraries. Colon-separated paths inside the container (`/data/movies:/data/tv`). Not needed for more than one library: mount each folder in compose |
 
 ## `/admin` settings at the first start

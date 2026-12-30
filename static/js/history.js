@@ -3,7 +3,7 @@
 import {Search} from "./search.js";   // load order
 import {$app, esc, known} from "./core.js";
 import {accountButton, wireAccountButton} from "./account.js";
-import {api, fmtLeft, fmtWhen, Settings, shortTime} from "./util.js";
+import {api, fmtLeft, fmtWhen, heading, Settings, shortTime} from "./util.js";
 import {DOTS, GEAR_SVG, Motion} from "./shared.js";
 
 // ---------- History and search: their own scroll box ----------
@@ -116,7 +116,7 @@ const History = (() => {
   function show() {
     $app.innerHTML = `
       <div class="bar">
-        <div class="titlebar"><h1>Media Clips</h1><div class="tb-actions">${accountButton()}
+        <div class="titlebar"><h1>${esc(heading())}</h1><div class="tb-actions">${accountButton()}
           <a class="iconbtn" id="gear" href="#/settings" aria-label="Settings">${GEAR_SVG}</a>
         </div></div>
         <div class="searchbox">

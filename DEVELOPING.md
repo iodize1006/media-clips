@@ -17,6 +17,7 @@ The web app's code is in `web/`. Each file imports only files above it in this l
 | File | What it holds |
 |---|---|
 | `web/common.py` | constants (`RECORDS_DIR`, `SERVER_NAME`…), the one `log`, the log file, `scrub`, error reports, shared formatting |
+| `web/variant.py` | a second copy's own name and icon (`APP_VARIANT`) |
 | `web/access.py` | `account`, `is_admin`, `granted` / `may_see` (image grants), public paths, `client_ip`, the access re-check |
 | `web/plex.py` | `_plex_json`, the item cache (`_get_item`), the metadata cache (`_metas`, `_leaves`), Plex search, missing-file checks |
 | `web/titles.py` | the title list and title search |

@@ -13,6 +13,13 @@ Everything here comes from `tools/make_icons.py`. Change the design there and ru
 | `apple-touch-icon.png` (180) | iPhone and iPad home screen: a square tile, iOS rounds the corners itself |
 | `icon-mono-512.png` | Manifest `monochrome`: Android's themed icons, if Chrome ever uses it for installed web apps (it doesn't yet, Nov 2026) |
 
+## A second copy's icons
+
+A development or demo copy (`APP_VARIANT`, `docs/environment.md`) has its own, in `static/variants/dev/` and `static/variants/demo/` under the same file names, with the SVGs here (`icon-dev-*`, `icon-demo-*`):
+
+- **dev:** the film strip as a chalk sketch on dark graph paper, the sticks white.
+- **demo:** the normal icon with DEMO across the clip. The letters are drawn, not a font, so they come out the same on any machine.
+
 ## Kept for later
 
 Home-screen web apps can't switch icons with light and dark mode (Nov 2026: no support in iOS or Chrome; the manifest spec is still discussing it). So the dark icon ships, and the rest waits here:

@@ -2,7 +2,7 @@
 
 import {Track} from "./usage.js";   // load order
 import {$app, esc} from "./core.js";
-import {api, Settings} from "./util.js";
+import {api, heading, Settings} from "./util.js";
 import {DevPanel} from "./devpanel.js";
 import {leave, route, setLastHash, setLeave} from "./main.js";
 
@@ -59,7 +59,7 @@ const SignIn = (() => {
     $app.innerHTML = `
       <div class="signin">
         <img src="/icon-192.png" alt="">
-        <h1>Media Clips</h1>
+        <h1>${esc(heading())}</h1>
         <a class="btn primary" id="plexBtn" href="#" target="_blank" rel="noopener" aria-disabled="true">Sign in with Plex</a>
         <div class="msg" id="signMsg" hidden></div>
       </div>`;

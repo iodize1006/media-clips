@@ -76,6 +76,7 @@ from web import setupmode as SM
 from web import access as AC
 from web import plex as PX   # noqa: F401
 from web import titles as TT
+from web import variant as VR
 from web import library as LB   # noqa: F401
 from web import indexwork as IW
 from web import readopen as RO
@@ -404,8 +405,17 @@ def api_version(request: Request):
 def page_index():
     with open(os.path.join(CM.STATIC_DIR, "index.html"), encoding="utf-8") as f:
         html = f.read()
-    html = html.replace('<meta name="mc-build" content="">', f'<meta name="mc-build" content="{_build_label()}">', 1)
+    html = VR.page(html).replace('<meta name="mc-build" content="">', f'<meta name="mc-build" content="{_build_label()}">', 1)
     return Response(html, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/manifest.json")
+def page_manifest():
+    m = VR.manifest()                  # a second copy's own name (APP_VARIANT)
+    headers = {"Cache-Control": "no-cache"}
+    if m is None:
+        return FileResponse(os.path.join(CM.STATIC_DIR, "manifest.json"), media_type="application/json", headers=headers)
+    return JSONResponse(m, headers=headers)
 
 
 # The Home Screen icon under the other names iPhone asks for
@@ -413,11 +423,15 @@ def page_index():
 # one icon, rather than a miss for each.
 @app.get("/apple-touch-icon{variant}.png")
 def apple_touch_icon(variant: str):
-    return FileResponse(os.path.join(CM.STATIC_DIR, "apple-touch-icon.png"), media_type="image/png",
+    name = "apple-touch-icon.png"
+    return FileResponse(os.path.join(CM.STATIC_DIR, VR.icon_path(name) or name), media_type="image/png",
                         headers={"Cache-Control": "public, max-age=86400"})
 
 
 class _Static(StaticFiles):
+    def lookup_path(self, path):
+        return super().lookup_path(VR.icon_path(path) or path)
+
     def file_response(self, *args, **kwargs):
         resp = super().file_response(*args, **kwargs)
         resp.headers["Cache-Control"] = "no-cache"

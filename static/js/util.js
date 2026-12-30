@@ -94,6 +94,9 @@ const itemParams = item => item.library_key ? {library_key: Number(item.library_
   : item.session_key ? {session_key: item.session_key}
   : {row_id: Number(item.row_id), rating_key: Number(item.rating_key)};
 
+// The app's name at the top of the page: a development copy's says so (APP_VARIANT, web/variant.py).
+const heading = () => (document.querySelector('meta[name="mc-heading"]') || {}).content || "Media Clips";
+
 // Settings live in this browser (phone and desktop each keep their own).
 // burnIn: "match" (as the viewing had it) | "on" | "off".
 const Settings = (() => {
@@ -111,5 +114,5 @@ const Settings = (() => {
 })();
 
 export {
-  api, fmtLeft, fmtWhen, itemParams, itemPath, langName, Settings, shortTime
+  api, fmtLeft, fmtWhen, heading, itemParams, itemPath, langName, Settings, shortTime
 };

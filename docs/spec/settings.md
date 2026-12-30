@@ -63,6 +63,17 @@ Last, for everyone, one grey line: the version.
 - **The label says nothing:** the page is public, signed out too, and a server's exact version tells a stranger which known faults apply. The label is 12 characters from a keyed hash of the version and build time. It changes with every build; the key is a random value of the install (kept in the sign-in database), so it can't be worked back by trying versions and times.
 - One version for the whole app: the page and the server ship in one image.
 
+**A second copy's name and icon** (`APP_VARIANT` in the env file, `web/variant.py`): `dev` or `demo`; nothing set, or anything else (one log line), is the normal app.
+
+|  | `dev` | `demo` |
+|---|---|---|
+| Name (manifest, browser tab) | Media Clips Dev | Media Clips Demo |
+| Label under the home screen icon | Clips Dev | Clips Demo |
+| Heading on History and the sign-in screen | Media Clips Dev | Media Clips, so recordings look like the app itself |
+| Icon | a chalk sketch on dark graph paper | the normal icon with DEMO across the clip |
+
+The page asks for the same addresses either way (`/manifest.json`, `/icon-192.png`…); the server answers with the copy's own (`static/variants/`). It isn't on `/admin`, because the settings database is what gets copied from one install to another.
+
 ## Admin page (`/admin`)
 
 A separate page (`static/admin.html`), behind the app's admin check (the server refuses anyone but the owner, `OWNER_PLEX_ID`; the example proxy config, `deploy/clips.subdomain.conf`, has an optional Authelia second sign-in in front of it, commented out). Checked by `tools/admin_page_check.py`.
