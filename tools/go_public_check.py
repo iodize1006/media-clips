@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import auth as AU  # noqa: E402
 import clipper as c  # noqa: E402
+import servers as MS  # noqa: E402
 
 BASE = os.environ.get("CHECK_BASE", "http://127.0.0.1:2547")
 TEST_ID, TEST_NAME = "900000001", "go-public-check"
@@ -280,9 +281,7 @@ def run(friend, me, recheck):
     if recheck:
         print("\nD. Daily access re-check")
         try:
-            d = c.tautulli("get_users")
-            rows = d if isinstance(d, list) else (d or {}).get("data") or []
-            shared = [str(u["user_id"]) for u in rows if u.get("user_id") is not None
+            shared = [str(u["user_id"]) for u in MS.users() if u.get("user_id") is not None
                       and u.get("is_active", 1) not in (0, "0")]
             out = AU.recheck(shared)
             check(f"re-check signed out the test friend (signed out: {', '.join(out) or 'none'})", TEST_ID in out)

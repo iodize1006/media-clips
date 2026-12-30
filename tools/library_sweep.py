@@ -63,6 +63,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.getcwd())
 
 import clipper as c          # noqa: E402
+from servers import config as CFG          # noqa: E402
 import gif as G              # noqa: E402
 
 CLIP = 6.0                   # seconds per video export
@@ -148,8 +149,8 @@ def log(msg):
 # ---------- survey ----------
 
 def plex_json(path, timeout=60):
-    req = urllib.request.Request(f"{c.PLEX_URL}{path}", headers={
-        "X-Plex-Token": c.PLEX_TOKEN, "Accept": "application/json"})
+    req = urllib.request.Request(f"{CFG.PLEX_URL}{path}", headers={
+        "X-Plex-Token": CFG.PLEX_TOKEN, "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 

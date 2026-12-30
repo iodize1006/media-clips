@@ -7,6 +7,7 @@ import unittest
 from unittest import mock
 
 from test_search_api import HAVE_HTTPX, setup_app
+import servers as MS  # noqa: E402
 
 H = {"X-Media-Clips": "1"}
 
@@ -29,7 +30,7 @@ class TautulliOutage(unittest.TestCase):
         import telemetry as T
         down = c.TautulliError("Can't reach Tautulli at http://tautulli:8181 (Temporary failure in name"
                                " resolution). Check it's running and TAUTULLI_URL in .env.", "unreachable")
-        with mock.patch.object(c, "tautulli", side_effect=down):
+        with mock.patch.object(MS.tautulli, "call", side_effect=down):
             codes = [self.cl.get(p, headers=H).status_code for p in ("/api/history", "/api/now-playing",
                                                                      "/api/history", "/api/now-playing")]
         self.assertTrue(all(s >= 500 for s in codes), codes)

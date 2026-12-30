@@ -146,7 +146,8 @@ def main():
     # History and Now playing: a few fake Tautulli plays and one paused
     # session, all opening The Long Quiet's file.
     import time as _t
-    real_tautulli = c.tautulli
+    import servers as MS
+    real_tautulli = MS.tautulli.call
     now = int(_t.time())
     ep = lambda i, s, e, name, title="Harbor Lights": {
         "media_type": "episode", "grandparent_title": title, "title": name, "parent_media_index": s,
@@ -173,7 +174,7 @@ def main():
         if cmd == "get_activity":
             return {"sessions": [session]}
         return real_tautulli(cmd, **params)
-    c.tautulli = tautulli
+    MS.tautulli.call = tautulli
 
     # The opened item carries the play's own title and label, so the
     # header's fly lands on the same text the row showed.

@@ -2,6 +2,7 @@
 import time
 import clipper as c
 import index_db as IX
+import servers as MS
 import worker as WK
 from web import common as CM
 from web import plex as PX
@@ -37,7 +38,7 @@ def _tautulli_startup_check(sleep=time.sleep):
     for attempt in range(STARTUP_TRIES):
         e = c.tautulli_check()
         if e is None:
-            CM.log.info("tautulli: ok at %s", c.TAUTULLI_URL)
+            CM.log.info("tautulli: ok at %s", MS.CFG.TAUTULLI_URL)
             return
         if e.reason == "bad_user":
             CM.log.warning("OWNER_PLEX_ID %s isn't a user on this Tautulli. Nobody will have /admin until it's the "

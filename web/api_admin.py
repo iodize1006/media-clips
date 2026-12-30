@@ -11,6 +11,7 @@ import auth as AU
 import clipper as c
 import diagnostics as D
 import index_db as IX
+import servers as MS
 import settings as S
 import limits as LM
 import telemetry as T
@@ -195,7 +196,7 @@ def admin_diag_file():
 def _diag_hosts():
     """The server's own host names (Plex, Tautulli, this app's): removed from the file."""
     out = set()
-    for u in (getattr(c, "PLEX_URL", ""), getattr(c, "TAUTULLI_URL", ""), os.environ.get("PUBLIC_URL", "")):
+    for u in (MS.CFG.PLEX_URL, MS.CFG.TAUTULLI_URL, os.environ.get("PUBLIC_URL", "")):
         h = urllib.parse.urlparse(u or "").hostname
         if h:
             out.add(h)

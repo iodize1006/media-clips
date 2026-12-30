@@ -1,20 +1,17 @@
 """Routes: health checks and hardware acceleration."""
-import json
 import os
 import re
 import shutil
 import subprocess
 import tempfile
 import threading
-import urllib.error
-import urllib.parse
-import urllib.request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 import auth as AU
 import clipper as c
 import encoders as E
 import index_db as IX
+import servers as MS
 import settings as S
 from fastapi import APIRouter
 from web import common as CM
@@ -119,17 +116,12 @@ def _tautulli():
     e = c.tautulli_check()      # reachable, key accepted, OWNER_PLEX_ID one of its users
     if e:
         raise e
-    d = c.tautulli("get_tautulli_info")
-    return f"Tautulli {d.get('tautulli_version', '?')}"
+    return f"Tautulli {MS.tracker_version()}"
 
 
 def _plex():
     # /identity answers without a token; a token check comes with the real calls.
-    req = urllib.request.Request(f"{c.PLEX_URL}/identity",
-                                 headers={"Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=5) as r:
-        mc = json.load(r)["MediaContainer"]
-    return f"Plex {mc.get('version', '?')} at {c.PLEX_URL}"
+    return f"Plex {MS.plex.version()} at {MS.CFG.PLEX_URL}"
 
 
 @router.get("/api/health")

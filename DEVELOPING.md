@@ -3,6 +3,7 @@
 ## Layout
 
 - `app.py`: the shell of the FastAPI app: start-up, the error handlers, the sign-in guard and body limit, the routers in order, the page's static files. The rest of the web app is in `web/` (below, "Where the server code is").
+- `servers/` is the only code that talks to a media server or to Tautulli (`test_servers_only` checks it). The rest of the app asks it: `MS.item(id)`, `MS.sessions()`, `MS.plays(...)`.
 - The other root `*.py` files are the app's modules: `clipper.py` (ffmpeg exports), `gif.py`, `cuts.py` (shot cuts), `indexer.py` / `ingest.py` / `index_db.py` / `search.py` (the dialogue index), `worker.py` (background reading), `pgs.py` / `vobsub.py` (image subtitles), `listen.py` (Whisper; `listen_child.py` runs the model in its own low-priority process), `settings.py`, `auth.py`, and so on.
 - `static/`: the page, with no build step. `index.html` is a shell; `app.css` and the ES modules in `static/js/` (the Clip screen in `static/js/clip/`). How the modules load and share state: `docs/spec/page-code.md`.
 - `docs/spec/`: how each part works now, one file per area. `CHANGELOG.md`: release notes.

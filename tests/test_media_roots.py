@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 import clipper as c
+from servers import config as CFG  # noqa: E402
 
 
 class FakePlex(http.server.BaseHTTPRequestHandler):
@@ -52,8 +53,10 @@ class Base(unittest.TestCase):
         # The test's folders sit under the temp folder, itself one of the app's
         # own: the app folders here are this test's config folder only.
         self.config = os.path.join(self.d, "config") + "/"
-        self.p = mock.patch.multiple(c, PLEX_URL=f"http://127.0.0.1:{self.srv.server_port}", PLEX_TOKEN="t",
-                                     MEDIA_ROOTS=(), _lib_roots={"at": 0.0, "roots": None, "err": None},
+        server = mock.patch.multiple(CFG, PLEX_URL=f"http://127.0.0.1:{self.srv.server_port}", PLEX_TOKEN="t")
+        server.start()
+        self.addCleanup(server.stop)
+        self.p = mock.patch.multiple(c, MEDIA_ROOTS=(), _lib_roots={"at": 0.0, "roots": None, "err": None},
                                      _app_dirs=lambda: (self.config, "/proc/"))
         self.p.start()
 
@@ -130,11 +133,11 @@ class Roots(Base):
     def test_server_away_keeps_last_list(self):
         first = c.media_roots()
         c._lib_roots["at"] -= c.ROOTS_TTL + 1
-        with mock.patch.object(c, "PLEX_URL", "http://127.0.0.1:9"):
+        with mock.patch.object(CFG, "PLEX_URL", "http://127.0.0.1:9"):
             self.assertEqual(c.media_roots(), first)
 
     def test_server_away_with_no_list_allows_nothing(self):
-        with mock.patch.object(c, "PLEX_URL", "http://127.0.0.1:9"):
+        with mock.patch.object(CFG, "PLEX_URL", "http://127.0.0.1:9"):
             with self.assertRaises(c.ClipError) as cm:
                 c.check_source(self.file(self.movies))
         self.assertEqual(cm.exception.status, 502)
@@ -211,7 +214,7 @@ class Unmounted(Base):
         FakePlex.dirs.append(section("movie", "4K", "/nowhere/4k"))
         self.assertEqual(AI.admin_media_folders(),
                          {"missing": [{"title": "4K", "folder": "/nowhere/4k", "why": "not mounted"}]})
-        with mock.patch.object(c, "PLEX_URL", "http://127.0.0.1:9"):
+        with mock.patch.object(CFG, "PLEX_URL", "http://127.0.0.1:9"):
             self.assertEqual(AI.admin_media_folders(), {"missing": []})
 
 

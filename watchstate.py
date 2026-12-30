@@ -19,16 +19,12 @@ WATCH_SYNC=0 turns it off, an undocumented escape hatch for debugging.
 Managed (Plex Home) users aren't in shared_servers; they fall back to
 Tautulli plays.
 """
-import json
 import logging
 import os
 import threading
 import time
-import urllib.error
-import urllib.request
-import xml.etree.ElementTree as ET
 
-import clipper as c
+import servers as MS
 
 log = logging.getLogger("uvicorn.error")
 
@@ -44,7 +40,7 @@ _meta = {}                 # (acct, rating key) -> (time, metadata dict)
 
 
 def enabled():
-    return os.environ.get("WATCH_SYNC", "1") != "0" and bool(c.PLEX_TOKEN)
+    return os.environ.get("WATCH_SYNC", "1") != "0" and bool(MS.CFG.PLEX_TOKEN)
 
 
 def _machine_id():
@@ -54,16 +50,7 @@ def _machine_id():
 
 def _fetch_shared():
     """{user id: server access token} from plex.tv shared_servers (XML)."""
-    url = f"https://plex.tv/api/servers/{_machine_id()}/shared_servers"
-    req = urllib.request.Request(url, headers={"X-Plex-Token": c.PLEX_TOKEN, "Accept": "application/xml"})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        root = ET.fromstring(r.read())
-    out = {}
-    for s in root.iter("SharedServer"):
-        uid, tok = s.get("userID"), s.get("accessToken")
-        if uid and tok:
-            out[str(uid)] = tok
-    return out
+    return MS.shared_with(_machine_id())
 
 
 def token_for(acct):
@@ -87,9 +74,7 @@ def token_for(acct):
 
 
 def _pms(path, token):
-    req = urllib.request.Request(f"{c.PLEX_URL}{path}", headers={"X-Plex-Token": token, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=10) as r:
-        return json.load(r)
+    return MS.query_as(path, token)
 
 
 def prefetch(acct, rating_keys, stale_ok=False, fetch=True):

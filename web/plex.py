@@ -1,5 +1,4 @@
 """Talking to the media server, and the caches of its answers: items, metadata, show episodes."""
-import json
 import os
 import re
 import threading
@@ -10,26 +9,14 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import clipper as c
 import libaccess as LA
+import servers as MS
 from web import common as CM
 
 
 # ---------- play details ----------
 
 def _plex_json(path, timeout=10):
-    req = urllib.request.Request(f"{c.PLEX_URL}{path}", headers={
-        "X-Plex-Token": c.PLEX_TOKEN, "Accept": "application/json"})
-    where = path.split('?')[0]
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.load(r)
-    except urllib.error.HTTPError as e:
-        # It answered: a 404 is an item it doesn't have (removed, or replaced
-        # under a new number), anything else its own refusal.
-        if e.code == 404:
-            raise c.ClipError(f"Not on the media server ({where}): HTTP 404", status=404) from e
-        raise c.ClipError(f"Plex answered HTTP {e.code} ({where})", status=502) from e
-    except (OSError, ValueError) as e:
-        raise c.ClipError(f"Plex unreachable ({where}): {e}", status=502) from e
+    return MS.query(path, timeout)
 
 
 def _part_id(item):
@@ -138,7 +125,7 @@ def _own_row(acct, row_id, rating_key):
     are numbered, so anyone could count through them). 404 otherwise."""
     if acct == str(c.OWNER_PLEX_ID):
         return
-    rows = c.tautulli("get_history", user_id=acct, rating_key=rating_key, length=1000).get("data") or []
+    rows = MS.plays(user_id=acct, rating_key=rating_key, length=1000).get("data") or []
     if not any(str(r.get("row_id")) == str(row_id) for r in rows):
         raise c.ClipError("that play isn't in your history", status=404)
 

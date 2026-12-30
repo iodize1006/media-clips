@@ -12,6 +12,7 @@ os.environ["SETTINGS_DB"] = os.path.join(_tmp, "media-clips.db")
 os.environ.setdefault("OWNER_PLEX_ID", "111")
 
 import auth as AU  # noqa: E402
+import servers as MS  # noqa: E402
 import clipper as c  # noqa: E402
 import as_owner  # noqa: E402
 
@@ -324,7 +325,6 @@ class GuardTests(unittest.TestCase):
 
     def test_friend_scoping(self):
         """Rows, images, vault and errors for an account that isn't the owner's."""
-        import clipper as c
         A = self.APP
         self.login(self.c, FRIEND)
         H = {"X-Media-Clips": "1"}
@@ -338,7 +338,7 @@ class GuardTests(unittest.TestCase):
                                   "grandparent_title": "Show", "title": "Ep", "parent_media_index": 1,
                                   "media_index": 2}], "recordsFiltered": 1}
             raise AssertionError(cmd)
-        with mock.patch.object(c, "tautulli", fake_tautulli):
+        with mock.patch.object(MS.tautulli, "call", fake_tautulli):
             # Images: nothing until the server has shown it.
             self.assertFalse(A.AC.may_see(FRIEND, "poster", 40))
             r = self.c.get("/api/history")
@@ -376,7 +376,7 @@ class GuardTests(unittest.TestCase):
             return types.SimpleNamespace(rating_key=s["rating_key"], part={"id": int(s["rating_key"]) * 10}), s
         fake = lambda cmd, **kw: {"sessions": sessions} if cmd == "get_activity" else {}
         A.PX._items.clear(); A.APL._frame_parts.clear()
-        with mock.patch.object(c, "tautulli", fake), mock.patch.object(c, "inspect_session", inspect_session), \
+        with mock.patch.object(MS.tautulli, "call", fake), mock.patch.object(c, "inspect_session", inspect_session), \
                 mock.patch.object(A.APL, "_thumb_bytes", lambda pid, sec: Response(f"{pid}@{sec}")):
             self.assertEqual(self.c.get("/api/now-playing/8/frame/10").status_code, 404)     # someone else's
             r = self.c.get("/api/now-playing/9/frame/184?rk=60")

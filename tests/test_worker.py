@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import clipper as c
+import servers as MS  # noqa: E402
 import index_db as IX
 import indexer as X
 import ingest as I
@@ -1440,12 +1441,13 @@ class PlexSourceTest(unittest.TestCase):
                 ep("3", "/data/tv/series/b.mkv", 30), ep("1", "/data/media/shows/a.mkv", 10),
                 ep("2", "/data/tv/series/a.mkv", 20)]}}
 
-        src = W.PlexSource(plex, tautulli=lambda cmd: {"stream_count": "2"})
+        src = W.PlexSource(plex)
         self.assertEqual([f["path"] for f in src.folders()], ["/data/media/shows", "/data/tv/series"])
         got = src.entries("folder", "/data/tv/series")
         self.assertEqual([(e["rating_key"], e["title"]) for e in got],
                          [("2", "Feather Town S01E02"), ("3", "Feather Town S01E03")])
-        self.assertEqual(src.sessions(), 2)
+        with mock.patch.object(MS.tautulli, "call", lambda cmd: {"stream_count": "2"}):
+            self.assertEqual(src.sessions(), 2)
 
 
 

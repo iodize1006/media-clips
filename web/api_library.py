@@ -1,13 +1,11 @@
 """Routes: a show, seen marks, a library item, posters."""
 import io
-import urllib.error
-import urllib.parse
-import urllib.request
 from fastapi import Depends, Query
 from fastapi.responses import Response
 from PIL import Image, ImageFilter
 from pydantic import BaseModel, Field
 import clipper as c
+import servers as MS
 import spoilers as SP
 import libaccess as LA
 import seen as SN
@@ -218,13 +216,8 @@ def poster(rating_key: int, w: int = Query(160, ge=40, le=600), wide: bool = Fal
     the server has shown this account (see granted())."""
     if not AC.may_see(acct, "poster", rating_key):
         return Response(status_code=404)
-    q = urllib.parse.urlencode({
-        "apikey": c.TAUTULLI_API_KEY, "cmd": "pms_image_proxy",
-        "img": f"/library/metadata/{rating_key}/thumb", "rating_key": rating_key,
-        "width": w, "height": w * 9 // 16 if wide else w * 3 // 2, "fallback": "art" if wide else "poster"})
     try:
-        with urllib.request.urlopen(f"{c.TAUTULLI_URL}/api/v2?{q}", timeout=10) as r:
-            body, ctype = r.read(), r.headers.get("Content-Type", "image/jpeg")
+        body, ctype = MS.poster(rating_key, w, w * 9 // 16 if wide else w * 3 // 2, "art" if wide else "poster")
     except OSError as e:
         raise c.ClipError(f"poster {rating_key}: {e}", status=502) from e
     if not ctype.startswith("image/"):

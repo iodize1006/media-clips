@@ -12,6 +12,7 @@ import clipper as c
 import encoders as E
 import index_db as IX
 import ingest as IG
+import servers as MS
 import settings as S
 import speeds as V
 import worker as WK
@@ -54,7 +55,7 @@ def history(after: str = Query("", max_length=40),
         base["search"] = search.strip()
     got, totals = {}, {}
     for k in kinds:                              # each stream's next rows, newest first
-        data = c.tautulli("get_history", **base, media_type=k, start=pos[k])
+        data = MS.plays(**base, media_type=k, start=pos[k])
         got[k] = data.get("data") or []
         totals[k] = int(data.get("recordsFiltered") or 0)
     # The newest page across both: a prefix of each stream (each is newest
@@ -94,10 +95,9 @@ def now_playing(acct: str = Depends(AC.account)):
     """The account's playing or paused sessions. End = paused position
     (rounded down to the second), Start the default clip length earlier,
     clamped at 0."""
-    data = c.tautulli("get_activity")
     lead = S.CLIP_SECONDS
     out = []
-    for s in data.get("sessions") or []:
+    for s in MS.sessions():
         if str(s.get("user_id")) != acct:
             continue
         if s.get("media_type") not in CM.CLIP_TYPES:
@@ -500,12 +500,8 @@ def thumb(part_id: int, seconds: int = Path(ge=0), acct: str = Depends(AC.accoun
 
 
 def _thumb_bytes(part_id, seconds):
-    req = urllib.request.Request(
-        f"{c.PLEX_URL}/library/parts/{part_id}/indexes/sd/{seconds * 1000}",
-        headers={"X-Plex-Token": c.PLEX_TOKEN})
     try:
-        with urllib.request.urlopen(req, timeout=5) as r:
-            body, ctype = r.read(), r.headers.get("Content-Type", "image/jpeg")
+        body, ctype = MS.preview_thumb(part_id, seconds * 1000)
     except urllib.error.HTTPError:
         return Response(status_code=404)
     except OSError as e:

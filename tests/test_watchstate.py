@@ -6,6 +6,8 @@ import unittest
 from unittest import mock
 
 import watchstate as WS
+import servers as MS  # noqa: E402
+from servers import config as CFG  # noqa: E402
 from test_search_api import HAVE_HTTPX, setup_app
 
 SHARED_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
@@ -46,11 +48,11 @@ class Sync(unittest.TestCase):
             import json
             return Resp(json.dumps({"MediaContainer": {"Metadata": [self.sam[k] for k in keys if k in self.sam]}}).encode())
 
-        self.p = [mock.patch.object(WS.urllib.request, "urlopen", side_effect=urlopen),
+        self.p = [mock.patch("urllib.request.urlopen", side_effect=urlopen),
                   mock.patch.object(WS, "_machine_id", return_value="abc123"),
                   mock.patch.dict(os.environ, {"WATCH_SYNC": "1"}),
-                  mock.patch.object(WS.c, "PLEX_TOKEN", "admin-tok"),
-                  mock.patch.object(WS.c, "PLEX_URL", "http://plex:32400")]
+                  mock.patch.object(CFG, "PLEX_TOKEN", "admin-tok"),
+                  mock.patch.object(CFG, "PLEX_URL", "http://plex:32400")]
         for p in self.p:
             p.start()
 
@@ -102,7 +104,7 @@ class Sync(unittest.TestCase):
 
     def test_plex_tv_down_is_not_fatal(self):
         WS._tokens = (0, None)
-        with mock.patch.object(WS.urllib.request, "urlopen", side_effect=OSError("down")):
+        with mock.patch("urllib.request.urlopen", side_effect=OSError("down")):
             self.assertIsNone(WS.token_for("222"))
 
 
@@ -137,7 +139,7 @@ class InSearch(unittest.TestCase):
 
     def test_plex_state_reveals(self):
         self.app.LB._tw_cache.clear()
-        with mock.patch.object(self.app.c, "tautulli", return_value={"data": []}):
+        with mock.patch.object(MS.tautulli, "call", return_value={"data": []}):
             with mock.patch.object(WS, "enabled", return_value=False):
                 self.assertNotIn("509", self.items())
             self.app.PX._md_cache.clear()

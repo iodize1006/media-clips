@@ -60,6 +60,7 @@ import index_db as IX
 import indexer as X
 import ingest as I
 import listen as L
+import servers as MS
 
 log = logging.getLogger("uvicorn.error")   # lands in `docker logs` (the app's logger)
 
@@ -171,11 +172,10 @@ def low_space(path):
 
 
 class PlexSource:
-    """What the worker needs from Plex and Tautulli. Tests pass a fake."""
+    """What the worker needs from the media server. Tests pass a fake."""
 
-    def __init__(self, plex_json, tautulli=None):
+    def __init__(self, plex_json):
         self.plex_json = plex_json
-        self.tautulli = tautulli or c.tautulli
         self._sections = (0, None)
 
     def sections(self):
@@ -250,12 +250,11 @@ class PlexSource:
     def server_up(self):
         """Is the media server connected to Tautulli? ("not found" from a
         server that's down isn't the item's fault.)"""
-        return bool((self.tautulli("server_status") or {}).get("connected"))
+        return MS.is_up()
 
     def sessions(self):
         """How many sessions the media server has now (any user, any media)."""
-        d = self.tautulli("get_activity")
-        return int(d.get("stream_count") or len(d.get("sessions") or []))
+        return MS.session_count()
 
 
 def entry(m):

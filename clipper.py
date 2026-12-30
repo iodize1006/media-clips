@@ -20,25 +20,20 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.parse
-import urllib.error
-import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import attribution as A
 import encoders as E
+import servers as MS
 import settings as S
 from naming import DEFAULT_TEMPLATE, clip_filename, title_folder, title_slug
+from servers.errors import ClipError, TautulliError
 
-TAUTULLI_URL = os.environ.get("TAUTULLI_URL", "http://tautulli:8181")
-TAUTULLI_API_KEY = os.environ.get("TAUTULLI_API_KEY", "")
 # The server owner's Plex account ID (Tautulli's user ID for it is the same
 # number): the one account with /admin, the vault and no limits by default.
 OWNER_PLEX_ID = os.environ.get("OWNER_PLEX_ID", "").strip()
-PLEX_URL = os.environ.get("PLEX_URL", "").rstrip("/")
-PLEX_TOKEN = os.environ.get("PLEX_TOKEN", "")
 OUTPUT_CODEC = os.environ.get("OUTPUT_CODEC", "h264").lower()
 SHARE_CODEC = os.environ.get("SHARE_CODEC", "h264").lower()
 # Quality and max clip length are admin settings (settings.py), read live.
@@ -143,84 +138,19 @@ HW_10BIT = {"hevc", "av1", "vp9"}
 LOW_PRIORITY = ["nice", "-n", "19"] + (["ionice", "-c", "3"] if shutil.which("ionice") else [])
 
 
-class ClipError(Exception):
-    """A problem worth showing the user as-is. status is the HTTP
-    code the API answers with: 400 for bad input, 502 when Tautulli or
-    Plex fails."""
-    def __init__(self, msg, status=400, public=None):
-        super().__init__(msg)
-        self.status = status
-        self.public = public        # what anyone but the admin sees, when set
-
-
 class RootsUnknown(ClipError):
     """The media server's library folders couldn't be read and none are known
     yet: a passing outage, not the file's fault."""
 
 
-class TautulliError(ClipError):
-    """Tautulli missing, unreachable or misconfigured (the app can't run
-    without it). The message says what's wrong and
-    which .env line to check; users only see `public`. reason: unset,
-    unreachable, not_tautulli, bad_key, bad_user, failed."""
-    def __init__(self, msg, reason, status=502):
-        super().__init__(msg, status=status, public="Play history unavailable")
-        self.reason = reason
-
-
 # ---------- outside services ----------
-
-def tautulli(cmd, **params):
-    if not TAUTULLI_API_KEY or not TAUTULLI_URL:
-        raise TautulliError("Tautulli isn't set up. TAUTULLI_URL and TAUTULLI_API_KEY are both needed in media-clips.env.",
-                            "unset", status=503)
-    q = urllib.parse.urlencode({"apikey": TAUTULLI_API_KEY, "cmd": cmd, **params})
-    try:
-        with urllib.request.urlopen(f"{TAUTULLI_URL}/api/v2?{q}", timeout=20) as r:
-            resp = json.load(r)["response"]
-    except urllib.error.HTTPError as e:
-        # Tautulli answers every API error with a 4xx and its usual JSON
-        # body (400 for a failed command, 401 for a wrong key), so the body
-        # is read before blaming the address: only a reply that isn't
-        # Tautulli's means TAUTULLI_URL is wrong.
-        resp = _tautulli_body(e)
-        if resp is None:
-            raise TautulliError(f"No Tautulli API at {TAUTULLI_URL} (HTTP {e.code}). Check TAUTULLI_URL in media-clips.env.",
-                                "not_tautulli") from e
-    except OSError as e:
-        why = "no reply in 20 s" if isinstance(getattr(e, "reason", e), TimeoutError) or isinstance(e, TimeoutError) \
-            else str(getattr(e, "reason", e))
-        raise TautulliError(f"Can't reach Tautulli at {TAUTULLI_URL} ({why}). Check it's running and TAUTULLI_URL in media-clips.env.",
-                            "unreachable") from e
-    except (ValueError, KeyError, TypeError) as e:
-        raise TautulliError(f"{TAUTULLI_URL} isn't answering as Tautulli. Check TAUTULLI_URL in media-clips.env.",
-                            "not_tautulli") from e
-    if resp.get("result") != "success":
-        m = str(resp.get("message") or "")
-        if "apikey" in m.lower().replace(" ", ""):
-            raise TautulliError("Tautulli refused the API key. Check TAUTULLI_API_KEY in media-clips.env.", "bad_key")
-        if cmd == "get_metadata" and "unable to retrieve metadata" in m.lower():
-            return {}       # no such item on the media server: the callers' "not found"
-        raise TautulliError(f"Tautulli {cmd} failed: {m}", "failed")
-    return resp["data"]
-
-
-def _tautulli_body(err):
-    """The "response" object of an HTTP error from Tautulli's API, or None
-    when the body isn't Tautulli's JSON (another service at that address)."""
-    try:
-        resp = json.loads(err.read(65536))["response"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    return resp if isinstance(resp, dict) and "result" in resp else None
-
 
 def _not_in_library(rating_key):
     """The Clip screen's "not found": the item was removed or replaced (a new
     rip gets a new item), unless the media server itself is away, which
     makes every item read as missing."""
     try:
-        up = bool((tautulli("server_status") or {}).get("connected"))
+        up = MS.is_up()
     except TautulliError:
         up = False
     if not up:
@@ -235,7 +165,7 @@ def tautulli_check():
     the key accepted, and OWNER_PLEX_ID one of its users. None when
     all is well, else the TautulliError."""
     try:
-        users = tautulli("get_users")
+        users = MS.users()
     except TautulliError as e:
         return e
     if not OWNER_PLEX_ID:
@@ -314,13 +244,10 @@ def fetch_plex_stream(stream_id, dest, timeout=20, lang=None):
     itself at /library/streams/{id}, exactly as it's stored. Written to
     dest as UTF-8 (to_utf8, by the track's language); the library's own
     file is never changed."""
-    if not (PLEX_URL and PLEX_TOKEN):
+    if not MS.configured():
         raise ClipError("PLEX_URL and PLEX_TOKEN are needed for external subtitles")
-    req = urllib.request.Request(f"{PLEX_URL}/library/streams/{stream_id}",
-                                 headers={"X-Plex-Token": PLEX_TOKEN})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            data = r.read()
+        data = MS.subtitle_file(stream_id, timeout)
     except OSError as e:
         raise ClipError(f"couldn't download subtitle stream {stream_id} from Plex: {e}",
                         status=502) from e
@@ -386,10 +313,7 @@ def library_folders():
     """[(library title, folder)] for every folder of the media server's
     movie and show libraries, as the server sees them. Raises OSError or
     ValueError when the server can't be read."""
-    req = urllib.request.Request(f"{PLEX_URL}/library/sections",
-                                 headers={"X-Plex-Token": PLEX_TOKEN, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=10) as r:
-        dirs = (json.load(r).get("MediaContainer") or {}).get("Directory") or []
+    dirs = MS.library_list(timeout=10)
     return [(str(d.get("title") or ""), str(loc["path"])) for d in dirs if d.get("type") in ("movie", "show")
             for loc in d.get("Location") or [] if loc.get("path")]
 
@@ -1214,7 +1138,7 @@ class Item:
 
 def inspect(row_id, rating_key):
     """The Item for a history row: what the play recorded (get_stream_data)."""
-    sd = tautulli("get_stream_data", row_id=row_id)
+    sd = MS.play_tracks(row_id)
     return _inspect(sd, rating_key, row_id)
 
 
@@ -1223,7 +1147,7 @@ def find_session(session_key, user_id=None):
     user_id: the account (Tautulli user ID = Plex account ID); default the
     owner."""
     user_id = str(user_id or OWNER_PLEX_ID)
-    for s in tautulli("get_activity").get("sessions") or []:
+    for s in MS.sessions():
         if (str(s.get("session_key")) == str(session_key)
                 and str(s.get("user_id")) == user_id):
             return s
@@ -1246,7 +1170,7 @@ def inspect_library(rating_key):
     'recorded' tracks are the ones Plex has selected for the owner's account
     now (what Plex would play), so the track rules (pick_audio,
     pick_subtitle) and the Clip screen work unchanged."""
-    md = tautulli("get_metadata", rating_key=rating_key)
+    md = MS.item(rating_key)
     if not md:
         raise _not_in_library(rating_key)
     return _inspect(_library_sd(md), rating_key, None, md=md)
@@ -1277,7 +1201,7 @@ def index_item(rating_key):
     inspect_library sees it but without probing the video: no ffprobe, so
     a PGS-only file costs one Tautulli call. Raises ClipError like _inspect
     when the file can't be resolved."""
-    md = tautulli("get_metadata", rating_key=rating_key)
+    md = MS.item(rating_key)
     if not md:
         raise ClipError(f"No longer in the library (item {rating_key})", status=404)
     kind = md.get("media_type")
@@ -1294,7 +1218,7 @@ def _inspect(sd, rating_key, row_id, md=None):
     """Everything the Clip screen needs to open. Raises ClipError when the
     play can't be resolved to a readable file; an unclippable but readable
     file comes back with .unclippable set instead."""
-    md = md or tautulli("get_metadata", rating_key=rating_key)
+    md = md or MS.item(rating_key)
     if not md:
         raise _not_in_library(rating_key)
 

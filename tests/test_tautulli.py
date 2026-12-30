@@ -8,6 +8,8 @@ import urllib.parse
 from unittest import mock
 
 import clipper as c
+import servers as MS  # noqa: E402
+from servers import config as CFG  # noqa: E402
 
 
 class Fake(http.server.BaseHTTPRequestHandler):
@@ -59,7 +61,10 @@ class TautulliErrors(unittest.TestCase):
     def setUp(self):
         Fake.mode = "ok"
         Fake.connected = True
-        self.p = mock.patch.multiple(c, TAUTULLI_URL=self.url, TAUTULLI_API_KEY="k", OWNER_PLEX_ID="42")
+        server = mock.patch.multiple(CFG, TAUTULLI_URL=self.url, TAUTULLI_API_KEY="k")
+        server.start()
+        self.addCleanup(server.stop)
+        self.p = mock.patch.object(c, "OWNER_PLEX_ID", "42")
         self.p.start()
 
     def tearDown(self):
@@ -67,7 +72,7 @@ class TautulliErrors(unittest.TestCase):
 
     def reason(self):
         with self.assertRaises(c.TautulliError) as cm:
-            c.tautulli("get_users")
+            MS.tautulli.call("get_users")
         e = cm.exception
         self.assertIsInstance(e, c.ClipError)                 # still caught where ClipError is
         self.assertNotIn(self.url, e.public)                   # users never see the address
@@ -79,13 +84,13 @@ class TautulliErrors(unittest.TestCase):
         self.assertIsNone(c.tautulli_check())
 
     def test_unset(self):
-        with mock.patch.object(c, "TAUTULLI_API_KEY", ""):
+        with mock.patch.object(CFG, "TAUTULLI_API_KEY", ""):
             r, m = self.reason()
         self.assertEqual(r, "unset")
         self.assertIn("TAUTULLI_API_KEY", m)
 
     def test_unreachable(self):
-        with mock.patch.object(c, "TAUTULLI_URL", "http://127.0.0.1:9"):
+        with mock.patch.object(CFG, "TAUTULLI_URL", "http://127.0.0.1:9"):
             r, m = self.reason()
         self.assertEqual(r, "unreachable")
         self.assertIn("Can't reach Tautulli at http://127.0.0.1:9", m)
@@ -104,14 +109,14 @@ class TautulliErrors(unittest.TestCase):
     def test_failed_command_keeps_tautullis_message(self):
         # A 400 from Tautulli itself is its refusal, not a wrong address.
         with self.assertRaises(c.TautulliError) as cm:
-            c.tautulli("get_nothing")
+            MS.tautulli.call("get_nothing")
         self.assertEqual(cm.exception.reason, "failed")
         self.assertIn("Unknown command", str(cm.exception))
         self.assertNotIn("TAUTULLI_URL", str(cm.exception))
 
     def test_missing_item_is_not_found(self):
         # A removed or replaced item: no metadata, never "No Tautulli API".
-        self.assertEqual(c.tautulli("get_metadata", rating_key=27876), {})
+        self.assertEqual(MS.tautulli.call("get_metadata", rating_key=27876), {})
         with self.assertRaises(c.ClipError) as cm:
             c.inspect_library(27876)
         e = cm.exception

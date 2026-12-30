@@ -6,15 +6,14 @@ import time
 from fastapi import Request
 import auth as AU
 import clipper as c
+import servers as MS
 from web import common as CM
 
 
 def shared_user_ids():
     """Who the media server is shared with now: Tautulli get_users, active
     rows only (Tautulli keeps users it saw before, marked inactive)."""
-    d = c.tautulli("get_users")
-    rows = d if isinstance(d, list) else (d or {}).get("data") or []
-    return [str(u["user_id"]) for u in rows if u.get("user_id") is not None and u.get("is_active", 1) not in (0, "0")]
+    return [str(u["user_id"]) for u in MS.users() if u.get("user_id") is not None and u.get("is_active", 1) not in (0, "0")]
 
 
 def access_recheck_once():

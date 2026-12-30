@@ -16,14 +16,13 @@ Fails closed: no token (not shared, a Plex Home user) or Plex/plex.tv
 unreachable = no libraries, retried after a minute. An item whose
 metadata carries no librarySectionID is treated as outside them.
 """
-import json
 import logging
 import threading
 import time
-import urllib.request
 
 import clipper as c
 import limits as LM
+import servers as MS
 import watchstate as WS
 
 log = logging.getLogger("uvicorn.error")
@@ -43,11 +42,7 @@ def _fetch(acct):
     tok = WS.token_for(acct)
     if not tok:
         return None
-    req = urllib.request.Request(f"{c.PLEX_URL}/library/sections",
-                                 headers={"X-Plex-Token": tok, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        dirs = (json.load(r).get("MediaContainer") or {}).get("Directory") or []
-    return frozenset(str(d["key"]) for d in dirs if d.get("key") is not None)
+    return frozenset(str(d["key"]) for d in MS.library_list(tok) if d.get("key") is not None)
 
 
 def sections(acct):
