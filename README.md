@@ -80,6 +80,7 @@ Mobile-first clip and GIF creation from your Plex server, with spoiler-filtered 
 ### Limitations Open to Change
 *Can reassess if requested.*
 - subdomain only, no subfolder setups
+- managed Plex Home profiles (no email or password of their own) can't sign in as themselves
 - OCR for English only
 - Chinese, Japanese and Korean text draws as boxes in captions
 
