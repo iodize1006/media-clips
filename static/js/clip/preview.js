@@ -824,8 +824,18 @@ function apBind(ap, mine) {
   // late backstop: the clock runs ahead of the frame on screen, so acting
   // on it could stop a frame early.
   const atEnd = () => {
-    if (m.seeking || performance.now() < (ap.seekGuard || 0)) return false;
-    const loop = isGif() ? gifLoop(ap) : null;
+    if (ap.seam || m.seeking || performance.now() < (ap.seekGuard || 0)) return false;
+    // A GIF loops, by the same seam as the frames' own stop (gifSeam). Half
+    // a frame after that one is due: the seam holds the GIF's last frame
+    // itself, so starting it early shows nothing wrong, and starting it any
+    // later lets the next shot's frame through.
+    if (isGif()) {
+      const loop = gifLoop(ap);
+      if (apT() < loop.last - (ap.vfc ? (ap.vfDt || 1 / 30) / 2 : 0)) return false;
+      FrameLog.event("clock: loop", apT());
+      gifSeam(loop, false);
+      return false;
+    }
     // The clock well ahead of the last frame reported (on an Android
     // phone, muting made the clock jump 0.58 s, see apTail; also a
     // browser that stops reporting frames): the frame-early stop can't be
@@ -833,18 +843,10 @@ function apBind(ap, mine) {
     // through. The clock stops it two frames early instead; the pane
     // seeks onto End's frame after it either way (under the cover apTail
     // put up at the mute).
-    const dt = ap.vfDt || 1 / 30, quiet = ap.vfc && !loop && !ap.seam && !m.seeking && ap.vfT != null && apT() - ap.vfT > 4 * dt;   // not a GIF (muted throughout; its seam pauses on purpose), and only against a frame actually seen
+    const dt = ap.vfDt || 1 / 30, quiet = ap.vfc && ap.vfT != null && apT() - ap.vfT > 4 * dt;   // only against a frame actually seen
     if (quiet && !ap.vfQuiet) { ap.vfQuiet = true; FrameLog.event("clock ahead of the frames: the clock stops it", apT()); }
     if (!quiet) ap.vfQuiet = false;
-    if (apT() < (loop ? loop.to : ap.end - (quiet ? 2 * dt : .03)) + (ap.vfc && !quiet ? .15 : 0)) return false;
-    // A GIF loops: back to Start and on, so the seam can be
-    // watched while the edges are nudged.
-    if (loop) {
-      FrameLog.event("clock: loop", apT());
-      vpSeek(m, loop.from - ap.base, "loop (clock)");
-      ap.seekGuard = performance.now() + 250;
-      return false;
-    }
+    if (apT() < ap.end - (quiet ? 2 * dt : .03) + (ap.vfc && !quiet ? .15 : 0)) return false;
     ap.atEnd = true;
     ap.edgeForce = true;                     // the End frame's seek always goes out (stopped early)
     FrameLog.event("clock: stop at End", apT());
@@ -908,6 +910,54 @@ function apBind(ap, mine) {
     m.requestVideoFrameCallback(onFrame);
     m.addEventListener("seeking", () => { ap.vfT = ap.vfMeas = ap.vfLast = null; ap.vfSought = true; }, on);   // a seek's jump isn't a frame's length, nor is the step out of it
   }
+  // A GIF's loop: held on its last frame for that frame's length, then back
+  // to Start and on, so the seam can be watched while the edges are nudged.
+  // onLast: the last frame is the one on screen. past: a frame after it is
+  // (not one to hold as the cover).
+  const gifSeam = (loop, onLast, past = false) => {
+    if (ap.seam) return;
+    const dt = ap.vfDt || 1 / 30;
+    // Back to Start: the jump goes out still paused and the play only
+    // once Start's frame has painted. Safari on an iPhone flickers
+    // between the last frame and the first when the jump and the play go
+    // out together (lifting the cover later only makes it longer); the
+    // jump onto the last frame, made paused, is always clean. Still the
+    // seam meanwhile (ap.seam), so the page sees it as playing and a
+    // tap's pause stops it.
+    const go = () => {
+      if (!mineNow() || !ap.seam) return;
+      clearTimeout(ap.seam);
+      ap.seam = null;
+      FrameLog.event("seam play", loop.from);
+      ap.seekGuard = performance.now() + 250;
+      m.play().catch(() => {});
+    };
+    const back = () => {
+      if (!mineNow() || !ap.seam) return;
+      clearTimeout(ap.seam);
+      ap.seam = setTimeout(go, 400);     // a backstop while the seek back lands
+      const at = performance.now();
+      const painted = () => {
+        if (!mineNow() || !ap.seam) return;
+        // The seek's frame can paint before "seeked" (lastPaint); else wait for it, a frame at most.
+        if ((lastPaint && lastPaint.at >= at) || typeof m.requestVideoFrameCallback !== "function") requestAnimationFrame(go);
+        else { m.requestVideoFrameCallback(() => go()); setTimeout(go, 100); }
+      };
+      m.addEventListener("seeked", painted, {once: true, signal: ctl.signal});
+      vpSeek(m, loop.from - ap.base, "seam");
+    };
+    // Held on the last frame for its length: a pause the rest of the
+    // page doesn't see (still playing), unless someone pauses meanwhile.
+    const hold = () => { if (ap.seam) { clearTimeout(ap.seam); ap.seam = setTimeout(back, Math.max(0, dt * 1000 - 8)); } };
+    ap.seam = setTimeout(back, 400);      // a backstop while the seek onto the last frame lands
+    FrameLog.event("seam hold", apT());
+    if (m === el.vpVid && !past) { coverWant = null; vpCoverOn(); }   // the frame on screen now, before the pause
+    nativePause();
+    if (!onLast) {
+      m.addEventListener("seeked", hold, {once: true, signal: ctl.signal});
+      vpSeek(m, loop.last - ap.base, "seam last");
+    } else hold();
+  };
   const vfcEnd = t => {
     const dt = ap.vfDt || 1 / 30;
     if (isGif()) {
@@ -919,46 +969,8 @@ function apBind(ap, mine) {
       // last frame under the cover and held there for its length.
       if (t + dt < loop.last - .01) return;
       if (ap.seam) return;
-      // Back to Start: the jump goes out still paused and the play only
-      // once Start's frame has painted. Safari on an iPhone flickers
-      // between the last frame and the first when the jump and the play go
-      // out together (lifting the cover later only makes it longer); the
-      // jump onto the last frame, made paused, is always clean. Still the
-      // seam meanwhile (ap.seam), so the page sees it as playing and a
-      // tap's pause stops it.
-      const go = () => {
-        if (!mineNow() || !ap.seam) return;
-        clearTimeout(ap.seam);
-        ap.seam = null;
-        FrameLog.event("seam play", loop.from);
-        ap.seekGuard = performance.now() + 250;
-        m.play().catch(() => {});
-      };
-      const back = () => {
-        if (!mineNow() || !ap.seam) return;
-        clearTimeout(ap.seam);
-        ap.seam = setTimeout(go, 400);     // a backstop while the seek back lands
-        const at = performance.now();
-        const painted = () => {
-          if (!mineNow() || !ap.seam) return;
-          // The seek's frame can paint before "seeked" (lastPaint); else wait for it, a frame at most.
-          if ((lastPaint && lastPaint.at >= at) || typeof m.requestVideoFrameCallback !== "function") requestAnimationFrame(go);
-          else { m.requestVideoFrameCallback(() => go()); setTimeout(go, 100); }
-        };
-        m.addEventListener("seeked", painted, {once: true, signal: ctl.signal});
-        vpSeek(m, loop.from - ap.base, "seam");
-      };
-      // Held on the last frame for its length: a pause the rest of the
-      // page doesn't see (still playing), unless someone pauses meanwhile.
-      const hold = () => { if (ap.seam) { clearTimeout(ap.seam); ap.seam = setTimeout(back, Math.max(0, dt * 1000 - 8)); } };
-      ap.seam = setTimeout(back, 400);      // a backstop while the seek onto the last frame lands
-      FrameLog.event("seam hold", t);
-      if (m === el.vpVid) { coverWant = null; vpCoverOn(); }   // the frame on screen now, before the pause
-      nativePause();
-      if (t < loop.last - .01) {
-        m.addEventListener("seeked", hold, {once: true, signal: ctl.signal});
-        vpSeek(m, loop.last - ap.base, "seam last");
-      } else hold();
+      // On the last frame already: held as it is. Past it (a late report): back onto it.
+      gifSeam(loop, Math.abs(t - loop.last) <= .01, t > loop.last + .01);
       return;
     }
     // A frame runs from its time to the next: the last one in the clip is
@@ -1011,6 +1023,7 @@ function apBind(ap, mine) {
   m.addEventListener("ended", () => { if (m === el.vpVid) trimWhole(); }, on);
   m.addEventListener("pause", () => {
     if (!mineNow() || ap.seam || !m.paused) return;   // a GIF's seam (or already playing again): still playing
+    if (m.ended && isGif() && !st.apScrub) return;    // it loops: "ended" is next
     ap.starting = false;
     const done = (m.ended && !isGif()) || ap.atEnd;
     ap.quiet = false;                   // (no pause flash: the play glyph appearing is the feedback)
@@ -1029,9 +1042,8 @@ function apBind(ap, mine) {
     // A GIF's loop when End is the item's own end: the render stops right
     // there, so the media can end before the End check sees it.
     if (isGif() && !st.apScrub) {
-      vpSeek(m, gifLoop(ap).from - ap.base, "loop (ended)");
-      ap.seekGuard = performance.now() + 250;
-      m.play().catch(() => {});
+      FrameLog.event("ended: loop", apT());
+      gifSeam(gifLoop(ap), true);
       return;
     }
     Object.assign(ap, {playing: false, paused: false});
