@@ -18,8 +18,6 @@ class Fake(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    connected = True
-
     def do_GET(self):
         if Fake.mode == "404":
             self.send_response(404); self.end_headers(); return
@@ -34,11 +32,6 @@ class Fake(http.server.BaseHTTPRequestHandler):
         # status (401 for the key, 400 for a failed command) and the JSON body.
         if Fake.mode == "badkey":
             code, body = 401, {"result": "error", "message": "Invalid apikey", "data": {}}
-        elif cmd == "get_metadata":
-            code, body = 400, {"result": "error", "data": None,
-                               "message": "Unable to retrieve metadata for rating_key '27876'"}
-        elif cmd == "server_status":
-            code, body = 200, {"result": "success", "message": None, "data": {"connected": Fake.connected}}
         elif cmd == "get_users":
             code, body = 200, {"result": "success", "message": None, "data": [{"user_id": 42, "username": "alex"}]}
         else:
@@ -60,7 +53,6 @@ class TautulliErrors(unittest.TestCase):
 
     def setUp(self):
         Fake.mode = "ok"
-        Fake.connected = True
         server = mock.patch.multiple(CFG, TAUTULLI_URL=self.url, TAUTULLI_API_KEY="k")
         server.start()
         self.addCleanup(server.stop)
@@ -113,27 +105,6 @@ class TautulliErrors(unittest.TestCase):
         self.assertEqual(cm.exception.reason, "failed")
         self.assertIn("Unknown command", str(cm.exception))
         self.assertNotIn("TAUTULLI_URL", str(cm.exception))
-
-    def test_missing_item_is_not_found(self):
-        # A removed or replaced item: no metadata, never "No Tautulli API".
-        self.assertEqual(MS.tautulli.call("get_metadata", rating_key=27876), {})
-        with self.assertRaises(c.ClipError) as cm:
-            c.inspect_library(27876)
-        e = cm.exception
-        self.assertNotIsInstance(e, c.TautulliError)
-        self.assertEqual(e.status, 404)
-        self.assertEqual(e.public, "No longer in the library")
-        with self.assertRaises(c.ClipError) as cm:
-            c.index_item(27876)
-        self.assertEqual(cm.exception.status, 404)
-
-    def test_missing_item_while_media_server_away(self):
-        # Every item reads as missing while the media server is disconnected.
-        Fake.connected = False
-        with self.assertRaises(c.ClipError) as cm:
-            c.inspect_library(27876)
-        self.assertEqual(cm.exception.status, 502)
-        self.assertEqual(cm.exception.public, "Media server unavailable")
 
     def test_user_id(self):
         with mock.patch.object(c, "OWNER_PLEX_ID", "7"):

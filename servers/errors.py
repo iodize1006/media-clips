@@ -11,11 +11,17 @@ class ClipError(Exception):
         self.public = public        # what anyone but the admin sees, when set
 
 
-class TautulliError(ClipError):
-    """Tautulli missing, unreachable or misconfigured (the app can't run
-    without it). The message says what's wrong and
-    which .env line to check; users only see `public`. reason: unset,
-    unreachable, not_tautulli, bad_key, bad_user, failed."""
-    def __init__(self, msg, reason, status=502):
-        super().__init__(msg, status=status, public="Play history unavailable")
+class ServerError(ClipError):
+    """The media server didn't answer ("unreachable") or refused ("failed").
+    The message is the owner's; users only see `public`."""
+    def __init__(self, msg, reason, status=502, public="Media server unavailable"):
+        super().__init__(msg, status=status, public=public)
         self.reason = reason
+
+
+class TautulliError(ServerError):
+    """Tautulli missing, unreachable or misconfigured. The message says
+    what's wrong and which .env line to check. reason: unset, unreachable,
+    not_tautulli, bad_key, bad_user, failed."""
+    def __init__(self, msg, reason, status=502):
+        super().__init__(msg, reason, status=status, public="Play history unavailable")

@@ -171,10 +171,9 @@ def main():
             if params.get("rating_key"):
                 rows = [r for r in rows if str(r["rating_key"]) == str(params["rating_key"])]
             return {"data": rows, "recordsFiltered": len(rows)}
-        if cmd == "get_activity":
-            return {"sessions": [session]}
         return real_tautulli(cmd, **params)
     MS.tautulli.call = tautulli
+    MS.sessions = lambda owner_id: [session]
 
     # The opened item carries the play's own title and label, so the
     # header's fly lands on the same text the row showed.

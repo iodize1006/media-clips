@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from test_search_api import HAVE_HTTPX, setup_app
+from servers import config as CFG  # noqa: E402
 
 
 class PreparedTitles(unittest.TestCase):
@@ -85,7 +86,8 @@ class SearchEdgeCases(unittest.TestCase):
             def read(self): return b"REAL"
             def __enter__(self): return self
             def __exit__(self, *a): return False
-        with mock.patch.object(A.CM.urllib.request, "urlopen", lambda *a, **k: Resp()), \
+        with mock.patch.object(CFG, "PLEX_URL", "http://plex"), \
+                mock.patch.object(A.CM.urllib.request, "urlopen", lambda *a, **k: Resp()), \
                 mock.patch.object(A.ALB, "_blurred", lambda body: b"BLURRED"):
             r = self.cl.get("/api/poster/509", params={"w": 192, "wide": 1})
             self.assertEqual(r.content, b"BLURRED")

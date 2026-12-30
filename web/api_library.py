@@ -1,5 +1,6 @@
 """Routes: a show, seen marks, a library item, posters."""
 import io
+import urllib.error
 from fastapi import Depends, Query
 from fastapi.responses import Response
 from PIL import Image, ImageFilter
@@ -207,7 +208,7 @@ def library_item(rating_key: int, lang: str = "eng", acct: str = Depends(AC.acco
 @router.get("/api/poster/{rating_key}")
 def poster(rating_key: int, w: int = Query(160, ge=40, le=600), wide: bool = False,
            blur: bool = False, acct: str = Depends(AC.account)):
-    """Poster through Tautulli's image proxy, so the browser never needs
+    """Poster through the server, so the browser never needs
     the API key or the Plex token. rating_key is an int, so only Plex
     metadata images can be requested. wide=1: a 16:9 box (episode
     thumbnails on the Show screen). blur=1, or a thumbnail the spoiler
@@ -217,11 +218,15 @@ def poster(rating_key: int, w: int = Query(160, ge=40, le=600), wide: bool = Fal
     if not AC.may_see(acct, "poster", rating_key):
         return Response(status_code=404)
     try:
-        body, ctype = MS.poster(rating_key, w, w * 9 // 16 if wide else w * 3 // 2, "art" if wide else "poster")
+        body, ctype = MS.poster(rating_key, w, w * 9 // 16 if wide else w * 3 // 2)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:              # an item with no picture
+            return Response(status_code=404)
+        raise c.ClipError(f"poster {rating_key}: Plex answered HTTP {e.code}", status=502, public="Media server unavailable") from e
     except OSError as e:
         raise c.ClipError(f"poster {rating_key}: {e}", status=502) from e
     if not ctype.startswith("image/"):
-        raise c.ClipError(f"poster {rating_key}: Tautulli returned {ctype}", status=502)
+        raise c.ClipError(f"poster {rating_key}: the media server returned {ctype}", status=502)
     forced = str(rating_key) in LB._hidden_art.get(acct, ())
     if blur or forced:
         body, ctype = _blurred(body), "image/jpeg"

@@ -1446,7 +1446,7 @@ class PlexSourceTest(unittest.TestCase):
         got = src.entries("folder", "/data/tv/series")
         self.assertEqual([(e["rating_key"], e["title"]) for e in got],
                          [("2", "Feather Town S01E02"), ("3", "Feather Town S01E03")])
-        with mock.patch.object(MS.tautulli, "call", lambda cmd: {"stream_count": "2"}):
+        with mock.patch.object(MS.plex, "_sessions", lambda: [{}, {}]):
             self.assertEqual(src.sessions(), 2)
 
 

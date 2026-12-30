@@ -97,7 +97,7 @@ def now_playing(acct: str = Depends(AC.account)):
     clamped at 0."""
     lead = S.CLIP_SECONDS
     out = []
-    for s in MS.sessions():
+    for s in MS.sessions(c.OWNER_PLEX_ID):
         if str(s.get("user_id")) != acct:
             continue
         if s.get("media_type") not in CM.CLIP_TYPES:

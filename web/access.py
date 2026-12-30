@@ -11,9 +11,8 @@ from web import common as CM
 
 
 def shared_user_ids():
-    """Who the media server is shared with now: Tautulli get_users, active
-    rows only (Tautulli keeps users it saw before, marked inactive)."""
-    return [str(u["user_id"]) for u in MS.users() if u.get("user_id") is not None and u.get("is_active", 1) not in (0, "0")]
+    """Who the media server is shared with now, from plex.tv."""
+    return list(MS.shared_with(AU.machine_id()))
 
 
 def access_recheck_once():
@@ -22,7 +21,7 @@ def access_recheck_once():
         if out:
             CM.log.info("auth: signed out %d account(s) no longer shared with: %s", len(out), ", ".join(out))
         return out
-    except Exception as e:     # Tautulli down or an empty list: try again next time, sign nobody out
+    except Exception as e:     # no answer or an empty list: try again next time, sign nobody out
         CM.log.warning("auth: access re-check skipped: %s", e)
         return None
 

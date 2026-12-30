@@ -374,9 +374,8 @@ class GuardTests(unittest.TestCase):
             s = c.find_session(sk, uid)
             opened.append(s["rating_key"])
             return types.SimpleNamespace(rating_key=s["rating_key"], part={"id": int(s["rating_key"]) * 10}), s
-        fake = lambda cmd, **kw: {"sessions": sessions} if cmd == "get_activity" else {}
         A.PX._items.clear(); A.APL._frame_parts.clear()
-        with mock.patch.object(MS.tautulli, "call", fake), mock.patch.object(c, "inspect_session", inspect_session), \
+        with mock.patch.object(MS, "sessions", lambda owner: sessions), mock.patch.object(c, "inspect_session", inspect_session), \
                 mock.patch.object(A.APL, "_thumb_bytes", lambda pid, sec: Response(f"{pid}@{sec}")):
             self.assertEqual(self.c.get("/api/now-playing/8/frame/10").status_code, 404)     # someone else's
             r = self.c.get("/api/now-playing/9/frame/184?rk=60")

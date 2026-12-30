@@ -343,15 +343,18 @@ class Limits(unittest.TestCase):
                     (FRIEND, now, now))
         con.execute("UPDATE users SET first_seen = ? WHERE plex_id = ?", (now - 7 * 86400, FRIEND))
         con.commit(); con.close()
-        rows = [{"user_id": 1, "is_active": 1}, {"user_id": 222, "is_active": 0}]
-        with mock.patch.object(MS.tautulli, "call", return_value=rows):
+        shared = lambda **kw: mock.patch.object(MS, "shared_with", **kw)
+        ident = mock.patch.object(self.AU, "machine_id", return_value="abc")
+        ident.start()
+        self.addCleanup(ident.stop)
+        with shared(return_value={"1": "tok"}):
             out = self.app.AC.access_recheck_once()
         self.assertIn(FRIEND, out)
         self.assertNotIn("1", out)
-        # Tautulli down or an empty list: nobody signed out.
-        with mock.patch.object(MS.tautulli, "call", return_value=[]):
+        # plex.tv down or an empty list: nobody signed out.
+        with shared(return_value={}):
             self.assertIsNone(self.app.AC.access_recheck_once())
-        with mock.patch.object(MS.tautulli, "call", side_effect=self.app.c.ClipError("down")):
+        with shared(side_effect=OSError("down")):
             self.assertIsNone(self.app.AC.access_recheck_once())
 
     def test_new_user_has_grace(self):

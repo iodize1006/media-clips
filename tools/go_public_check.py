@@ -281,8 +281,7 @@ def run(friend, me, recheck):
     if recheck:
         print("\nD. Daily access re-check")
         try:
-            shared = [str(u["user_id"]) for u in MS.users() if u.get("user_id") is not None
-                      and u.get("is_active", 1) not in (0, "0")]
+            shared = list(MS.shared_with(AU.machine_id()))
             out = AU.recheck(shared)
             check(f"re-check signed out the test friend (signed out: {', '.join(out) or 'none'})", TEST_ID in out)
             code, _ = req("GET", "/api/me", friend)

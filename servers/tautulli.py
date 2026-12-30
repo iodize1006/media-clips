@@ -1,5 +1,4 @@
-"""Tautulli's API: play history, how each play went and, for now, item
-details, posters, Now playing and the users list."""
+"""Tautulli's API: play history and how each play went."""
 import json
 import urllib.error
 import urllib.parse
@@ -39,8 +38,6 @@ def call(cmd, **params):
         m = str(resp.get("message") or "")
         if "apikey" in m.lower().replace(" ", ""):
             raise TautulliError("Tautulli refused the API key. Check TAUTULLI_API_KEY in media-clips.env.", "bad_key")
-        if cmd == "get_metadata" and "unable to retrieve metadata" in m.lower():
-            return {}       # no such item on the media server: the callers' "not found"
         raise TautulliError(f"Tautulli {cmd} failed: {m}", "failed")
     return resp["data"]
 
@@ -53,13 +50,3 @@ def _body(err):
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return resp if isinstance(resp, dict) and "result" in resp else None
-
-
-def poster(rating_key, width, height, fallback):
-    """(bytes, content type) through Tautulli's image proxy. Raises OSError."""
-    q = urllib.parse.urlencode({
-        "apikey": CFG.TAUTULLI_API_KEY, "cmd": "pms_image_proxy",
-        "img": f"/library/metadata/{rating_key}/thumb", "rating_key": rating_key,
-        "width": width, "height": height, "fallback": fallback})
-    with urllib.request.urlopen(f"{CFG.TAUTULLI_URL}/api/v2?{q}", timeout=10) as r:
-        return r.read(), r.headers.get("Content-Type", "image/jpeg")

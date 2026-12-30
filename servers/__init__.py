@@ -25,12 +25,12 @@ def configured():
 
 def item(item_id):
     """An item's details, {} when the media server doesn't have it."""
-    return tautulli.call("get_metadata", rating_key=item_id)
+    return plex.item(item_id)
 
 
-def poster(item_id, width, height, fallback="poster"):
-    """(bytes, content type). Raises OSError."""
-    return tautulli.poster(item_id, width, height, fallback)
+def poster(item_id, width, height):
+    """(bytes, content type). Raises HTTPError (none) or OSError (no answer)."""
+    return plex.poster(item_id, width, height)
 
 
 def preview_thumb(part_id, ms):
@@ -60,21 +60,26 @@ def library_list(token=plex.OWNER, timeout=15):
 
 # ---------- now playing ----------
 
-def sessions():
-    """Every session playing or paused now, any account."""
-    return tautulli.call("get_activity").get("sessions") or []
+def sessions(owner_id):
+    """Every session playing or paused now, any account. owner_id: the
+    owner's account ID, given back as the user_id of their own sessions."""
+    return plex.sessions(owner_id)
+
+
+def session_tracks(session, details):
+    """The version and tracks a session is playing (details: its item)."""
+    return plex.session_tracks(session, details)
 
 
 def session_count():
     """How many there are, any media."""
-    d = tautulli.call("get_activity")
-    return int(d.get("stream_count") or len(d.get("sessions") or []))
+    return plex.session_count()
 
 
 # ---------- accounts ----------
 
-def users():
-    """Everyone the tracker knows, as rows with user_id and is_active."""
+def tracker_users():
+    """Everyone the tracker knows, as rows with user_id."""
     d = tautulli.call("get_users")
     return d if isinstance(d, list) else (d or {}).get("data") or []
 
@@ -87,8 +92,12 @@ def shared_with(machine):
 # ---------- is it there ----------
 
 def is_up():
-    """The media server is connected (to the tracker, which reads it)."""
-    return bool((tautulli.call("server_status") or {}).get("connected"))
+    """The media server answers."""
+    try:
+        plex.version()
+        return True
+    except (OSError, ValueError, KeyError):
+        return False
 
 
 def machine_id():

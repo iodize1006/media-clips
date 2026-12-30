@@ -417,7 +417,7 @@ RECHECK_GRACE = 2 * 24 * 3600       # accounts first seen this recently aren't s
 
 def recheck(shared_ids):
     """Signs out everyone (not the admin) whose account isn't in shared_ids,
-    the server's own list of who it's shared with (Tautulli get_users).
+    the server's own list of who it's shared with (plex.tv).
     Not a block: if they're shared with again, they can sign in again (the
     sign-in checks access itself). Returns the IDs signed out. An empty
     list is refused: a broken lookup must not sign everyone out."""
@@ -432,7 +432,7 @@ def recheck(shared_ids):
             if pid == c.OWNER_PLEX_ID or pid in shared:
                 con.execute("UPDATE users SET last_check = ? WHERE plex_id = ?", (now, pid))
             elif r["first_seen"] > now - RECHECK_GRACE:
-                continue        # newly shared: Tautulli may not have imported them yet (sign-in checked plex.tv)
+                continue        # newly shared: the list may be a moment behind (the sign-in checked access itself)
             elif con.execute("DELETE FROM sessions WHERE plex_id = ?", (pid,)).rowcount:
                 out.append(pid)
         con.commit()

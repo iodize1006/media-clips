@@ -118,12 +118,12 @@ class Outage(Exception):
 
 def source_item(source, rating_key, path=None):
     """source.item, with an outage told apart from the item's own trouble:
-    any Tautulli error, or "not found" while the media server is down."""
+    any server error, or "not found" while the media server is down."""
     def down():
         up = getattr(source, "server_up", None)
         try:
             return up is not None and not up()
-        except c.TautulliError as te:
+        except c.ServerError as te:
             # Unreachable: down. Its own refusal ("failed": a command it
             # doesn't know) says nothing, and must never hold up every
             # genuinely missing file.
@@ -132,11 +132,11 @@ def source_item(source, rating_key, path=None):
             return True
     try:
         return source.item(rating_key)
-    except c.TautulliError as e:
-        # Tautulli refusing this one item ("failed": a metadata error for it)
-        # while it answers and the media server is connected is the item's
-        # own error, recorded as one (if every Tautulli error stopped the
-        # pass, one bad item would stall it for good).
+    except c.ServerError as e:
+        # The media server refusing this one item ("failed": an error for
+        # it) while it answers otherwise is the item's own error, recorded
+        # as one (if every error stopped the pass, one bad item would stall
+        # it for good).
         if e.reason == "failed" and not down():
             raise
         raise Outage(str(e)) from e
@@ -248,8 +248,8 @@ class PlexSource:
         return c.index_item(rating_key)
 
     def server_up(self):
-        """Is the media server connected to Tautulli? ("not found" from a
-        server that's down isn't the item's fault.)"""
+        """Does the media server answer? ("not found" while it's down isn't
+        the item's fault.)"""
         return MS.is_up()
 
     def sessions(self):

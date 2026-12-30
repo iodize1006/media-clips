@@ -29,7 +29,7 @@ import encoders as E
 import servers as MS
 import settings as S
 from naming import DEFAULT_TEMPLATE, clip_filename, title_folder, title_slug
-from servers.errors import ClipError, TautulliError
+from servers.errors import ClipError, ServerError, TautulliError  # noqa: F401  (c.ServerError)
 
 # The server owner's Plex account ID (Tautulli's user ID for it is the same
 # number): the one account with /admin, the vault and no limits by default.
@@ -149,13 +149,8 @@ def _not_in_library(rating_key):
     """The Clip screen's "not found": the item was removed or replaced (a new
     rip gets a new item), unless the media server itself is away, which
     makes every item read as missing."""
-    try:
-        up = MS.is_up()
-    except TautulliError:
-        up = False
-    if not up:
-        return ClipError(f"Media server not connected to Tautulli (item {rating_key})", status=502,
-                         public="Media server unavailable")
+    if not MS.is_up():
+        return ServerError(f"Media server not answering (item {rating_key})", "unreachable")
     return ClipError(f"No longer in the library (item {rating_key})", status=404,
                      public="No longer in the library")
 
@@ -165,7 +160,7 @@ def tautulli_check():
     the key accepted, and OWNER_PLEX_ID one of its users. None when
     all is well, else the TautulliError."""
     try:
-        users = MS.users()
+        users = MS.tracker_users()
     except TautulliError as e:
         return e
     if not OWNER_PLEX_ID:
@@ -1106,7 +1101,7 @@ class Item:
     row_id: str
     rating_key: str
     sd: dict              # get_stream_data (what the play recorded)
-    md: dict              # get_metadata
+    md: dict              # MS.item
     kind: str             # "episode" | "movie"
     show: str
     year: object
@@ -1143,11 +1138,11 @@ def inspect(row_id, rating_key):
 
 
 def find_session(session_key, user_id=None):
-    """One of this account's live sessions from get_activity.
-    user_id: the account (Tautulli user ID = Plex account ID); default the
+    """One of this account's live sessions (MS.sessions).
+    user_id: the account (its Plex account ID); default the
     owner."""
     user_id = str(user_id or OWNER_PLEX_ID)
-    for s in MS.sessions():
+    for s in MS.sessions(OWNER_PLEX_ID):
         if (str(s.get("session_key")) == str(session_key)
                 and str(s.get("user_id")) == user_id):
             return s
@@ -1162,7 +1157,10 @@ def inspect_session(session_key, user_id=None):
     pick_subtitle) apply as-is.
     Returns (item, session)."""
     s = find_session(session_key, user_id)
-    return _inspect(s, s["rating_key"], None), s
+    md = MS.item(s["rating_key"])
+    if not md:
+        raise _not_in_library(s["rating_key"])
+    return _inspect(MS.session_tracks(s, md), s["rating_key"], None, md=md), s
 
 
 def inspect_library(rating_key):
