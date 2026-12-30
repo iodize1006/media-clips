@@ -220,7 +220,7 @@ def poster(rating_key: int, w: int = Query(160, ge=40, le=600), wide: bool = Fal
     try:
         body, ctype = MS.poster(rating_key, w, w * 9 // 16 if wide else w * 3 // 2)
     except urllib.error.HTTPError as e:
-        if e.code == 404:              # an item with no picture
+        if e.code in (400, 404, 500):  # no picture (Plex's resizer answers 500 for one it can't read)
             return Response(status_code=404)
         raise c.ClipError(f"poster {rating_key}: Plex answered HTTP {e.code}", status=502, public="Media server unavailable") from e
     except OSError as e:

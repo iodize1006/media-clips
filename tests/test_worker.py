@@ -553,6 +553,26 @@ class WorkerTest(unittest.TestCase):
         f = self.files()
         self.assertEqual((f["ep1.mkv"][0], f["ep2.mkv"][0]), ("error", "indexed"))
 
+    def test_one_item_that_always_times_out_doesnt_stall_the_pass(self):
+        real, tries = self.src.item, []
+
+        def item(rk):
+            if str(rk) == "1":
+                tries.append(rk)
+                raise c.ServerError("Plex unreachable: timed out", "timeout")
+            return real(rk)
+        self.src.server_up = lambda: True
+        with mock.patch.object(self.src, "item", side_effect=item):
+            self.pass_()
+        f = self.files()
+        self.assertEqual((f["ep1.mkv"][0], f["ep2.mkv"][0], len(tries)), ("error", "indexed", 2))
+        IX.open_index(self.db).execute("DELETE FROM files").connection.commit()
+        self.src.server_up = lambda: False                # everything slow: an outage
+        with mock.patch.object(self.src, "item", side_effect=item):
+            with self.assertRaises(W.Outage):
+                self.pass_()
+        self.assertEqual(self.files().get("ep1.mkv"), None)
+
     def test_not_found_while_the_media_server_is_down_is_an_outage(self):
         self.src.fail = {"1", "2"}
         self.src.server_up = lambda: False

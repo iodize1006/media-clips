@@ -23,9 +23,10 @@ def configured():
 
 # ---------- items ----------
 
-def item(item_id):
-    """An item's details, {} when the media server doesn't have it."""
-    return plex.item(item_id)
+def item(item_id, show_year=True):
+    """An item's details, {} when the media server doesn't have it.
+    show_year=False leaves out grandparent_year (one question fewer)."""
+    return plex.item(item_id, show_year)
 
 
 def poster(item_id, width, height):

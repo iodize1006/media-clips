@@ -1,6 +1,6 @@
 """worker.py - the dialogue index's background lane.
 
-    w = Worker(PlexSource(plex_json, clipper.tautulli))
+    w = Worker(PlexSource(plex_json))
     w.start()                       # one daemon thread; picks up the saved scope
     w.estimate("all")               # items, GB to read, hours (runs in its own thread)
     w.set_scope("all")              # Background index On (no estimate needed)
@@ -131,13 +131,18 @@ def source_item(source, rating_key, path=None):
         except Exception:
             return True
     try:
-        return source.item(rating_key)
+        try:
+            return source.item(rating_key)
+        except c.ServerError as e:
+            if e.reason != "timeout" or down():
+                raise
+            return source.item(rating_key)      # slow once while it answers otherwise: asked again
     except c.ServerError as e:
         # The media server refusing this one item ("failed": an error for
         # it) while it answers otherwise is the item's own error, recorded
         # as one (if every error stopped the pass, one bad item would stall
         # it for good).
-        if e.reason == "failed" and not down():
+        if e.reason in ("failed", "timeout") and not down():
             raise
         raise Outage(str(e)) from e
     except c.RootsUnknown as e:

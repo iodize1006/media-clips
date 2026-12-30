@@ -45,7 +45,7 @@ def _tautulli_startup_check(sleep=time.sleep):
                            "server owner's Plex account ID (open yourself in Tautulli → Users; the number after user_id= in the address).", c.OWNER_PLEX_ID)
             return
         if attempt == 0:
-            CM.log.error("tautulli: %s Media Clips needs Tautulli for History, Now playing, posters and every clip.", e)
+            CM.log.error("tautulli: %s Media Clips needs Tautulli for History.", e)
         if attempt + 1 < STARTUP_TRIES:
             sleep(STARTUP_WAIT)
     CM.log.info("tautulli: still not answering; the owner ID wasn't checked against its users")

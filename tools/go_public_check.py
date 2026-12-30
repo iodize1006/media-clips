@@ -281,7 +281,7 @@ def run(friend, me, recheck):
     if recheck:
         print("\nD. Daily access re-check")
         try:
-            shared = list(MS.shared_with(AU.machine_id()))
+            shared = [str(c.OWNER_PLEX_ID), *MS.shared_with(AU.machine_id())]
             out = AU.recheck(shared)
             check(f"re-check signed out the test friend (signed out: {', '.join(out) or 'none'})", TEST_ID in out)
             code, _ = req("GET", "/api/me", friend)

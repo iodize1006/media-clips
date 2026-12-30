@@ -351,11 +351,23 @@ class Limits(unittest.TestCase):
             out = self.app.AC.access_recheck_once()
         self.assertIn(FRIEND, out)
         self.assertNotIn("1", out)
-        # plex.tv down or an empty list: nobody signed out.
-        with shared(return_value={}):
+        # plex.tv down, or an answer that isn't the list: nobody signed out.
+        with shared(side_effect=ValueError("not the list")):
             self.assertIsNone(self.app.AC.access_recheck_once())
         with shared(side_effect=OSError("down")):
             self.assertIsNone(self.app.AC.access_recheck_once())
+
+    def test_the_last_person_unshared_is_signed_out(self):
+        """plex.tv's list is then empty and says so."""
+        now = time.time()
+        con = self.AU._connect()
+        con.execute("INSERT OR REPLACE INTO sessions (id_hash, plex_id, created, last_seen) VALUES ('s2', ?, ?, ?)",
+                    (FRIEND, now, now))
+        con.execute("UPDATE users SET first_seen = ? WHERE plex_id = ?", (now - 7 * 86400, FRIEND))
+        con.commit(); con.close()
+        with mock.patch.object(self.AU, "machine_id", return_value="abc"), \
+                mock.patch.object(MS, "shared_with", return_value={}):
+            self.assertIn(FRIEND, self.app.AC.access_recheck_once())
 
     def test_new_user_has_grace(self):
         now = time.time()

@@ -1,6 +1,7 @@
 """Plex's own answers turned into the app's item and session details
 (servers/plex.py): the fields every clip, track choice and folder name
 rests on, and which account a session belongs to."""
+import http.client
 import io
 import json
 import unittest
@@ -99,19 +100,39 @@ class Items(Base):
         for ask in (c.inspect_library, c.index_item):
             with self.assertRaises(c.ClipError) as cm:
                 ask(9)
-            self.assertEqual((cm.exception.status, cm.exception.public or "No longer in the library"),
-                             (404, "No longer in the library"))
+            self.assertEqual(cm.exception.status, 404)
+            self.assertIn("No longer in the library", str(cm.exception))
         self.plex({"/library/metadata/9": OSError("refused"), "/identity": OSError("refused")})
         with self.assertRaises(c.ServerError) as cm:
             c.inspect_library(9)
         self.assertEqual((cm.exception.status, cm.exception.reason, cm.exception.public),
                          (502, "unreachable", "Media server unavailable"))
 
+    def test_which_failures_are_the_servers_and_which_the_items(self):
+        """"failed" is recorded against the one file; the others stop the
+        reading until the server is back."""
+        http_ = lambda code: urllib.error.HTTPError("http://plex/x", code, "", {}, io.BytesIO(b""))
+        for err, reason in ((http.client.IncompleteRead(b""), "unreachable"), (http.client.BadStatusLine(""), "unreachable"),
+                            (OSError("refused"), "unreachable"), (http_(401), "unreachable"), (http_(503), "unreachable"),
+                            (http_(500), "failed"), (TimeoutError("timed out"), "timeout"),
+                            (urllib.error.URLError(TimeoutError("timed out")), "timeout")):
+            self.plex({"/library/metadata/9": err})
+            with self.assertRaises(c.ServerError) as cm:
+                MS.item(9)
+            self.assertEqual(cm.exception.reason, reason, repr(err))
+        self.plex({"/identity": http.client.IncompleteRead(b"")})
+        self.assertFalse(MS.is_up())
+
+    def test_the_indexer_doesnt_ask_for_the_show(self):
+        fake = self.plex({"/library/metadata/50": [EPISODE]})
+        self.assertNotIn("grandparent_year", MS.item("50", show_year=False))
+        self.assertEqual(fake.asked, ["/library/metadata/50"])
+
     def test_an_id_is_a_number_before_it_goes_into_an_address(self):
         fake = self.plex({})
+        for bad in ("../accounts", "1?x=2", "1/children", "", None, "²"):
+            self.assertEqual(MS.item(bad), {})
         for bad in ("../accounts", "1?x=2", "1/children"):
-            with self.assertRaises(ValueError):
-                MS.item(bad)
             with self.assertRaises(ValueError):
                 MS.poster(bad, 100, 150)
         self.assertEqual(fake.asked, [])
@@ -148,10 +169,44 @@ class Sessions(Base):
                          ("1080p", "jpn", "eac3", "6"))
         self.assertEqual((t["subtitles"], t["subtitle_codec"], t["subtitle_language_code"]), (1, "srt", "eng"))
 
+    def test_the_version_being_played(self):
+        """Two versions of one resolution, both listed: the selected one, by its ID."""
+        a, b = media(8, "1080", file="/data/a.mkv"), media(9, "1080", [dict(s, id=s["id"] + 100) for s in STREAMS], "/data/b.mkv")
+        s = session("5", "1", [])
+        s["Media"] = [a, {**b, "selected": True}]
+        self.plex({"/status/sessions": [s], "/library/metadata/50": [{**EPISODE, "Media": [a, b]}],
+                   "/library/metadata/40": [SHOW]})
+        md = MS.item("50")
+        t = MS.session_tracks(MS.sessions(OWNER)[0], md)
+        v, note = c.pick_version(md["media_info"], t["video_full_resolution"], t["version_id"])
+        self.assertEqual((v["parts"][0]["file"], note), ("/data/b.mkv", None))
+
+    def test_a_past_plays_resolution_in_either_case(self):
+        two = [{"id": "1", "video_full_resolution": "1080p"}, {"id": "2", "video_full_resolution": "4K"}]
+        self.assertEqual(c.pick_version(two, "4k")[0]["id"], "2")
+
     def test_no_subtitles(self):
         self.plex({"/status/sessions": [session("5", "1", STREAMS[:2])], "/library/metadata/50": [EPISODE],
                    "/library/metadata/40": [SHOW]})
         self.assertEqual(MS.session_tracks(MS.sessions(OWNER)[0], MS.item("50"))["subtitles"], 0)
+
+
+class SharedList(Base):
+    def shared(self, xml):
+        class Resp:
+            headers = {}
+            def read(self): return xml
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        with mock.patch("urllib.request.urlopen", lambda req, timeout=None: Resp()):
+            return MS.shared_with("abc")
+
+    def test_nobody_only_when_plex_tv_says_so(self):
+        self.assertEqual(self.shared(b'<MediaContainer size="1"><SharedServer userID="7" accessToken="t"/></MediaContainer>'), {"7": "t"})
+        self.assertEqual(self.shared(b'<MediaContainer size="0"/>'), {})
+        for bad in (b"", b"<html/>", b"<MediaContainer/>", b'<MediaContainer size="3"/>', b"{}"):
+            with self.assertRaises(ValueError):
+                self.shared(bad)
 
 
 if __name__ == "__main__":

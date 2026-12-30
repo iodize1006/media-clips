@@ -1,4 +1,5 @@
 """Plex Media Server and plex.tv."""
+import http.client
 import json
 import threading
 import time
@@ -11,25 +12,37 @@ from servers import config as CFG
 from servers.errors import ClipError, ServerError
 
 PLEX_TV = "https://plex.tv"
+# Refusals that are about the server, not the thing asked for: a token it
+# doesn't take, too many requests, still starting up.
+AWAY = {401, 403, 429, 503}
 OWNER = object()        # "with the owner's token": said outright, never what an empty token falls back to
 
 
 # ---------- the server ----------
 
-def _open(path, token=OWNER, timeout=10, accept="application/json"):
+def _fetch(req, timeout):
+    """(body, content type). Raises HTTPError or OSError: a reply cut short
+    (the server restarting) is http.client's own error, an outage like any other."""
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read(), getattr(r, "headers", {}).get("Content-Type", "image/jpeg")
+    except http.client.HTTPException as e:
+        raise ConnectionError(f"the reply was cut short ({type(e).__name__})") from e
+
+
+def _read(path, token=OWNER, timeout=10, accept="application/json"):
     if token is not OWNER and not token:
         raise ValueError("no token for this account")
     headers = {"X-Plex-Token": CFG.PLEX_TOKEN if token is OWNER else token}
     if accept:
         headers["Accept"] = accept
-    return urllib.request.urlopen(urllib.request.Request(f"{CFG.PLEX_URL}{path}", headers=headers), timeout=timeout)
+    return _fetch(urllib.request.Request(f"{CFG.PLEX_URL}{path}", headers=headers), timeout)
 
 
 def get(path, token=OWNER, timeout=10):
     """A JSON reply as it is, with the owner's token or an account's own.
     Raises OSError or ValueError."""
-    with _open(path, token, timeout) as r:
-        return json.load(r)
+    return json.loads(_read(path, token, timeout)[0])
 
 
 def query(path, timeout=10):
@@ -42,9 +55,12 @@ def query(path, timeout=10):
         # under a new number), anything else its own refusal.
         if e.code == 404:
             raise ClipError(f"Not on the media server ({where}): HTTP 404", status=404) from e
-        raise ServerError(f"Plex answered HTTP {e.code} ({where})", "failed") from e
-    except (OSError, ValueError) as e:
-        raise ServerError(f"Plex unreachable ({where}): {e}", "unreachable") from e
+        raise ServerError(f"Plex answered HTTP {e.code} ({where})", "unreachable" if e.code in AWAY else "failed") from e
+    except OSError as e:
+        slow = isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError)
+        raise ServerError(f"Plex unreachable ({where}): {e}", "timeout" if slow else "unreachable") from e
+    except ValueError as e:
+        raise ServerError(f"Plex sent an unreadable answer ({where}): {e}", "failed") from e
 
 
 def libraries(token=OWNER, timeout=15):
@@ -54,15 +70,13 @@ def libraries(token=OWNER, timeout=15):
 
 def subtitle_file(stream_id, timeout=20):
     """A subtitle file beside the video, exactly as it's stored."""
-    with _open(f"/library/streams/{stream_id}", timeout=timeout, accept=None) as r:
-        return r.read()
+    return _read(f"/library/streams/{stream_id}", timeout=timeout, accept=None)[0]
 
 
 def preview_thumb(part_id, ms, timeout=5):
     """(bytes, content type) of the preview thumbnail nearest to ms.
     Raises HTTPError when the file has none, OSError when there's no answer."""
-    with _open(f"/library/parts/{part_id}/indexes/sd/{ms}", timeout=timeout, accept=None) as r:
-        return r.read(), r.headers.get("Content-Type", "image/jpeg")
+    return _read(f"/library/parts/{part_id}/indexes/sd/{ms}", timeout=timeout, accept=None)
 
 
 def poster(item_id, width, height, timeout=10):
@@ -70,8 +84,7 @@ def poster(item_id, width, height, timeout=10):
     the box. Raises HTTPError when it has none, OSError when there's no answer."""
     q = urllib.parse.urlencode({"url": f"/library/metadata/{int(item_id)}/thumb", "width": width, "height": height,
                                 "minSize": 1, "upscale": 1})
-    with _open(f"/photo/:/transcode?{q}", timeout=timeout, accept=None) as r:
-        return r.read(), r.headers.get("Content-Type", "image/jpeg")
+    return _read(f"/photo/:/transcode?{q}", timeout=timeout, accept=None)
 
 
 # ---------- items ----------
@@ -155,8 +168,12 @@ def _titles(m):
             "grandparent_title": _s(m.get("grandparentTitle"))}
 
 
-def item(item_id):
-    """An item's details, {} when Plex doesn't have it."""
+def item(item_id, show_year=True):
+    """An item's details, {} when Plex doesn't have it (or it isn't a
+    library item: live TV has no number). show_year=False: without an
+    episode's show's year, which takes a second question."""
+    if not str(item_id).isascii() or not str(item_id).isdigit():
+        return {}
     try:
         rows = query(f"/library/metadata/{int(item_id)}").get("MediaContainer", {}).get("Metadata") or []
     except ClipError as e:
@@ -167,7 +184,7 @@ def item(item_id):
         return {}
     m = rows[0]
     out = _titles(m)
-    if out["media_type"] == "episode":
+    if show_year and out["media_type"] == "episode":
         out["grandparent_year"] = _show_year(out["grandparent_rating_key"])
     out["media_info"] = [{
         "id": _s(media.get("id")), "video_full_resolution": _resolution(media),
@@ -196,13 +213,15 @@ def sessions(owner_id):
     out = []
     for m in _sessions():
         user, player = _s((m.get("User") or {}).get("id")), m.get("Player") or {}
-        playing = [s for media in m.get("Media") or [] for p in media.get("Part") or [] for s in p.get("Stream") or []
-                   if _flag(s.get("selected"))]
+        # The version being played, when more than one is listed.
+        versions = m.get("Media") or []
+        version = next((x for x in versions if _flag(x.get("selected"))), versions[0] if versions else {})
+        playing = [s for p in version.get("Part") or [] for s in p.get("Stream") or [] if _flag(s.get("selected"))]
         out.append({**_titles(m), "session_key": _s(m.get("sessionKey")),
                     "user_id": str(owner_id) if user == LOCAL_OWNER else user,
                     "state": _s(player.get("state")), "player": _s(player.get("title")), "product": _s(player.get("product")),
                     "view_offset": _s(m.get("viewOffset") or 0),
-                    "media_id": next((_s(x.get("id")) for x in m.get("Media") or [] if x.get("id")), ""),
+                    "media_id": _s(version.get("id")),
                     "stream_ids": [_s(s.get("id")) for s in playing if s.get("id")]})
     return out
 
@@ -222,7 +241,7 @@ def session_tracks(session, details):
         return {}
     audio = next((s for s in tracks(version) if s["type"] == "2" and s["id"] in ids), None)
     sub = next((s for s in tracks(version) if s["type"] == "3" and s["id"] in ids), None)
-    out = {"video_full_resolution": version["video_full_resolution"], "subtitles": 1 if sub else 0}
+    out = {"version_id": version["id"], "video_full_resolution": version["video_full_resolution"], "subtitles": 1 if sub else 0}
     out.update({k: (audio or {}).get(k, "") for k in ("audio_language_code", "audio_codec", "audio_channels")})
     out.update({k: (sub or {}).get(k, "") for k in ("subtitle_language_code", "subtitle_codec", "subtitle_forced")})
     return out
@@ -238,8 +257,7 @@ def version(timeout=5):
     """The server's version. /identity answers without a token, so none is
     sent: this says it's up, not that the token works."""
     req = urllib.request.Request(f"{CFG.PLEX_URL}/identity", headers={"Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)["MediaContainer"].get("version", "?")
+    return json.loads(_fetch(req, timeout)[0])["MediaContainer"].get("version", "?")
 
 
 # ---------- plex.tv ----------
@@ -251,20 +269,27 @@ def tv(path, client_id, product, method="GET", token=None, data=None, timeout=15
         headers["X-Plex-Token"] = token
     body = urllib.parse.urlencode(data).encode() if data else None
     req = urllib.request.Request(PLEX_TV + path, method=method, headers=headers, data=body)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.load(r)
+    return json.loads(_fetch(req, timeout)[0])
 
 
 def shared_with(machine, timeout=15):
     """{account ID: its access token for this server}: everyone the owner
-    shares the server with (plex.tv shared_servers, XML)."""
+    shares the server with (plex.tv shared_servers, XML), the owner not
+    among them. {} only when plex.tv says outright that there's nobody;
+    an answer that isn't the list raises ValueError."""
     req = urllib.request.Request(f"{PLEX_TV}/api/servers/{machine}/shared_servers",
                                  headers={"X-Plex-Token": CFG.PLEX_TOKEN, "Accept": "application/xml"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        root = ET.fromstring(r.read())
+    try:
+        root = ET.fromstring(_fetch(req, timeout)[0])
+    except ET.ParseError as e:
+        raise ValueError(f"plex.tv's shared list can't be read: {e}") from e
+    if root.tag != "MediaContainer":
+        raise ValueError("plex.tv's answer isn't the shared list")
     out = {}
     for s in root.iter("SharedServer"):
         uid, tok = s.get("userID"), s.get("accessToken")
         if uid and tok:
             out[str(uid)] = tok
+    if not out and root.get("size") != "0":
+        raise ValueError("plex.tv's shared list came back empty without saying so")
     return out

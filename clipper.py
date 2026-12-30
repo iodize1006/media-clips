@@ -392,10 +392,17 @@ def check_source(path):
 
 # ---------- probing ----------
 
-def pick_version(media_info, recorded_res):
+def pick_version(media_info, recorded_res, version_id=None):
+    """The version a play used: by its own ID when that's known (a session
+    playing now), else the first of the recorded resolution (upper or lower
+    case: Tautulli and Plex write "4k" both ways)."""
+    if len(media_info) > 1 and version_id:
+        for m in media_info:
+            if str(m.get("id")) == str(version_id):
+                return m, None
     if len(media_info) > 1 and recorded_res:
         for m in media_info:
-            if m.get("video_full_resolution") == recorded_res:
+            if str(m.get("video_full_resolution") or "").lower() == str(recorded_res).lower():
                 return m, None
         return media_info[0], f"no version matched {recorded_res}; using the first"
     return media_info[0], None
@@ -1199,7 +1206,7 @@ def index_item(rating_key):
     inspect_library sees it but without probing the video: no ffprobe, so
     a PGS-only file costs one Tautulli call. Raises ClipError like _inspect
     when the file can't be resolved."""
-    md = MS.item(rating_key)
+    md = MS.item(rating_key, show_year=False)
     if not md:
         raise ClipError(f"No longer in the library (item {rating_key})", status=404)
     kind = md.get("media_type")
@@ -1234,7 +1241,7 @@ def _inspect(sd, rating_key, row_id, md=None):
     else:
         raise ClipError(f"unsupported media type {kind}")
 
-    version, note = pick_version(md["media_info"], sd.get("video_full_resolution"))
+    version, note = pick_version(md["media_info"], sd.get("video_full_resolution"), sd.get("version_id"))
     notes = [note] if note else []
     part = version["parts"][0]
     src = check_source(part["file"])
