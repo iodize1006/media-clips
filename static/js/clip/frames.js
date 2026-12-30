@@ -130,7 +130,7 @@ function stepsFor(spacing) {
   if (!spacing) return [10, 5];                          // not known: nothing finer than was always shown
   const near = Math.max(FR_CLOSEST, Math.ceil(spacing - .25)), out = [10, 5].filter(s => s >= near);
   if (near < 5) out.push(near);
-  return out.length ? out : [FR_OPEN];
+  return out.length ? out : [10];
 }
 async function fSteps() {
   const mine = st;
@@ -139,6 +139,7 @@ async function fSteps() {
   try { spacing = (await api(`/api/thumbs/${st.d.part_id}`)).spacing; } catch { /* not known */ }
   if (st !== mine) return;
   st.fsteps = stepsFor(spacing);
+  if (!st.fsteps.includes(FR_STEP)) fStep(st.fsteps[0]);     // opened closer than there are thumbnails for
   stepDraw();
 }
 function stepDraw() {

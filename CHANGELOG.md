@@ -8,7 +8,7 @@ What changed in each release, for people running Media Clips.
 - History: a play whose file was since replaced or upgraded shows and opens the copy in the library now, instead of "file removed".
 - History: plays of the same title within two weeks are one row. A later rewatch keeps its own.
 - Seen marks and open reports stay with a title when its file is replaced. A report then says the file was replaced since.
-- Frames view: a switch at the top for how close together the frames are, 10 s, 5 s or as close as the media server's thumbnails go (usually 2 s). It opens at 10 s, where it was always 5 s.
+- Frames view: a switch at the top for how close together the frames are, 10 s, 5 s (as before, and where it opens) or as close as the media server's thumbnails go (usually 2 s).
 - Done screen: the text to copy has the clip's start and end, not only its start.
 - Posters, Now playing and title details come straight from Plex, so they keep working while Tautulli is down.
 - Users other than the server owner get their own stop point and their own chosen tracks when opening a title from the library.

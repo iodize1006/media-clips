@@ -4,12 +4,12 @@
     python3 tools/mock_server.py --h264 --port 8798 --tmp /tmp/mc-mock-h264 &
     python3 tools/frames_step_check.py [http://127.0.0.1:8798] [--shots DIR]
 
- 1. Opens at 10 s; the steps offered follow the thumbnails' own spacing.
+ 1. Opens at 5 s; the steps offered follow the thumbnails' own spacing.
  2. A switch keeps the time in the middle, and a clip in view stays in view,
     its outline over the right frames.
  3. The first tap takes the frame's stretch at the step showing.
  4. Nothing on the top row overlaps, with Play clip and Jump to clip up, from 320 to 430 px.
- 5. The next title opened is at 10 s again.
+ 5. The next title opened is at 5 s again.
  6. A 3-hour film at 2 s: how long a switch takes (printed, on a slowed CPU).
 """
 import argparse
@@ -73,20 +73,20 @@ def main():
             pg.wait_for_timeout(700)
 
         pg = page()
-        for v, want in ((2.002, ["10 s*", "5 s", "2 s"]), (1.0, ["10 s*", "5 s", "2 s"]), (2.32, ["10 s*", "5 s", "3 s"]), (5.0, ["10 s*", "5 s"]),
-                        (None, ["10 s*", "5 s"]), (10.0, None)):
+        for v, want in ((2.002, ["10 s", "5 s*", "2 s"]), (1.0, ["10 s", "5 s*", "2 s"]), (2.32, ["10 s", "5 s*", "3 s"]), (5.0, ["10 s", "5 s*"]),
+                        (None, ["10 s", "5 s*"]), (10.0, None)):
             spacing["v"] = v
             frames(pg)
             got = pg.evaluate(STEPS)
-            check(f"thumbnails {v} s apart: {want}", (got == want) if want else pg.locator("#dstep").is_hidden(), got)
+            check(f"thumbnails {v} s apart: {want}", (got == want) if want else pg.locator("#dstep").is_hidden() and pg.evaluate("+document.querySelectorAll('#dframes li')[1].dataset.t") == 10, got)
         spacing["v"] = 2.002
 
         frames(pg)
         if A.shots:
-            pg.screenshot(path=os.path.join(A.shots, "step-10.png"))
+            pg.screenshot(path=os.path.join(A.shots, "step-5.png"))
         first = pg.evaluate(IN)
-        check("clip outline at 10 s", bool(first) and all(t % 10 == 0 for t in first), first)
-        for s in (2, 5, 10, 2):
+        check("clip outline at 5 s", bool(first) and all(t % 5 == 0 for t in first), first)
+        for s in (2, 10, 5, 2):
             pg.click(f"#dstep button[data-step='{s}']")
             pg.wait_for_timeout(900)
             ins = pg.evaluate(IN)
@@ -95,8 +95,15 @@ def main():
             check(f"at {s} s the clip is in view over its own frames", vis and min(ins) <= 62 and min(ins) > 60 - 12 and all(t % s == 0 for t in ins), ins)
         if A.shots:
             pg.screenshot(path=os.path.join(A.shots, "step-2.png"))
-        loaded = pg.locator("#dframes li.on").count()
-        check("frames load after a switch", loaded >= 6, loaded)
+        # Every frame in view, however slow the server is at making them.
+        LEFT = """() => { const r = document.getElementById('dfscroll').getBoundingClientRect(); return [...document.querySelectorAll('#dframes li:not(.on)')]
+          .filter(li => { const b = li.getBoundingClientRect(); return b.bottom > r.top && b.top < r.bottom; }).length; }"""
+        for _ in range(60):
+            left = pg.evaluate(LEFT)
+            if not left:
+                break
+            pg.wait_for_timeout(250)
+        check("every frame in view loads after a switch", not left, left)
         # Scrolled away from the clip: the time in the middle stays.
         pg.evaluate("document.getElementById('dfscroll').scrollTop = 4200")
         pg.wait_for_timeout(500)
@@ -139,14 +146,14 @@ def main():
             q.context.close()
 
         # The first tap, at each step, on a title with nothing selected.
-        for s in (10, 2):
+        for s in (5, 2):
             q = page()
             frames(q, at="")
-            if s != 10:
+            if s != 5:
                 q.click(f"#dstep button[data-step='{s}']")
                 q.wait_for_timeout(500)
             else:
-                check("the next title opens at 10 s", q.evaluate(STEPS)[0] == "10 s*")
+                check("the next title opens at 5 s", q.evaluate(STEPS)[1] == "5 s*")
             q.locator("#dframes li.on .dfr").nth(4).click()
             q.wait_for_timeout(900)
             ins = q.evaluate(IN)
@@ -157,7 +164,7 @@ def main():
         q = page()
         q.context.new_cdp_session(q).send("Emulation.setCPUThrottlingRate", {"rate": 4})
         frames(q)
-        for s in (2, 5, 2, 10):
+        for s in (2, 10, 2, 5):
             ms = q.evaluate("""s => new Promise(ok => { const t = performance.now(); document.querySelector(`#dstep button[data-step="${s}"]`).click();
               requestAnimationFrame(() => setTimeout(() => ok(Math.round(performance.now() - t)), 0)); })""", s)
             print(f"     3-hour film, CPU slowed 4x: to {s} s takes {ms} ms ({q.locator('#dframes li').count()} frames)")

@@ -768,10 +768,10 @@ const DSheet = (() => {
 // ----- Frames -----
 // Seconds between the frames shown (the switch at the grid's top left,
 // frames.js → fStep). Every title opens at FR_OPEN.
-const FR_OPEN = 10, FR_LOADS = 6;
+const FR_OPEN = 5, FR_LOADS = 6;
 let FR_STEP = FR_OPEN;
 const setFrStep = s => { FR_STEP = s; };
-// 0, 10, 20 … up to the last whole second before the end.
+// 0, 5, 10 … up to the last whole second before the end.
 const frameTimes = dur => { const out = []; for (let t = 0; t <= Math.max(0, Math.ceil(dur) - 1); t += FR_STEP) out.push(t); return out; };
 
 // Find's view switcher: one button at the card's bottom left showing the
