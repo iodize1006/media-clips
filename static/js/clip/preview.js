@@ -943,12 +943,23 @@ function apBind(ap, mine) {
         if ((lastPaint && lastPaint.at >= at) || typeof m.requestVideoFrameCallback !== "function") requestAnimationFrame(go);
         else { m.requestVideoFrameCallback(() => go()); setTimeout(go, 100); }
       };
-      m.addEventListener("seeked", painted, {once: true, signal: ctl.signal});
-      vpSeek(m, loop.from - ap.base, "seam");
+      const jump = () => {
+        if (!mineNow() || !ap.seam) return;
+        m.addEventListener("seeked", painted, {once: true, signal: ctl.signal});
+        vpSeek(m, loop.from - ap.base, "seam");
+      };
+      // The cover goes up first, over the same picture, and the jump two
+      // animation frames later, once it's on screen. Sent together, a
+      // phone can show Start's frame before the cover, then the cover's
+      // last frame: a flash back at the join.
+      if (m !== el.vpVid) { jump(); return; }
+      coverWant = loop.from - ap.base;
+      vpCoverOn();
+      requestAnimationFrame(() => requestAnimationFrame(jump));
     };
     // Held on the last frame for its length: a pause the rest of the
     // page doesn't see (still playing), unless someone pauses meanwhile.
-    const hold = () => { if (ap.seam) { clearTimeout(ap.seam); ap.seam = setTimeout(back, Math.max(0, dt * 1000 - 8)); } };
+    const hold = () => { if (ap.seam) { clearTimeout(ap.seam); ap.seam = setTimeout(back, Math.max(0, dt * 1000 - 33)); } };   // less the two animation frames before the jump
     ap.seam = setTimeout(back, 400);      // a backstop while the seek onto the last frame lands
     FrameLog.event("seam hold", apT());
     if (m === el.vpVid && !past) { coverWant = null; vpCoverOn(); }   // the frame on screen now, before the pause
