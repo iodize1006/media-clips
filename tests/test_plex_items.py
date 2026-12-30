@@ -94,6 +94,21 @@ class Items(Base):
         self.assertEqual([MS.plex._resolution(media(1, r, s)) for r, s in
                           (("4k", STREAMS), ("sd", STREAMS), ("480", i), ("720", STREAMS))], ["4K", "SD", "480i", "720p"])
 
+    def test_dynamic_range_names(self):
+        pq, hlg = {"colorTrc": "smpte2084"}, {"colorTrc": "arib-std-b67"}
+        self.assertEqual([MS.plex._range(s) for s in (pq, hlg, {"colorTrc": "bt709"}, {}, {**pq, "DOVIPresent": True},
+                                                      {**hlg, "DOVIPresent": True}, {"DOVIPresent": True})],
+                         ["HDR10", "HLG", "SDR", "SDR", "Dolby Vision/HDR10", "Dolby Vision/HLG", "Dolby Vision"])
+
+    def test_a_library_pick_skips_a_commentary_track_by_plexs_label(self):
+        """Tautulli never passed this label on, so a remembered commentary
+        track couldn't be told apart here."""
+        talk = {"id": 7, "streamType": 2, "codec": "ac3", "languageCode": "eng", "channels": 2, "selected": True,
+                "extendedDisplayTitle": "Director's Commentary (English AC3 Stereo)"}
+        plain = {"id": 8, "streamType": 2, "codec": "eac3", "languageCode": "eng", "channels": 6}
+        self.plex({"/library/metadata/50": [{**EPISODE, "Media": [media(9, "1080", [STREAMS[0], talk, plain])]}]})
+        self.assertEqual(c._library_sd(MS.item("50", show_year=False))["audio_codec"], "eac3")
+
     def test_gone_is_not_found_but_an_outage_is_not(self):
         self.plex({})
         self.assertEqual(MS.item("9"), {})

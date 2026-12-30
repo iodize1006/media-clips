@@ -128,10 +128,12 @@ def _show_year(show_id):
 
 
 def _range(s):
-    """A video track's dynamic range, by its transfer curve."""
+    """A video track's dynamic range by name, for display: its transfer
+    curve, with Dolby Vision before the base layer it sits on."""
+    base = {"smpte2084": "HDR10", "arib-std-b67": "HLG"}.get(_s(s.get("colorTrc")).lower(), "")
     if s.get("DOVIPresent"):
-        return "Dolby Vision"
-    return {"smpte2084": "HDR", "arib-std-b67": "HLG"}.get(_s(s.get("colorTrc")).lower(), "SDR")
+        return "Dolby Vision" + (f"/{base}" if base else "")
+    return base or "SDR"
 
 
 def _stream(s):
