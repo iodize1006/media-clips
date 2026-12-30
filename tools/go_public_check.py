@@ -123,7 +123,7 @@ def app_routes():
                     sorted(os.path.join(web, f) for f in os.listdir(web) if f.endswith(".py")))
     out = []
     for m, path in re.findall(r'^@(?:app|router)\.(get|post|put|delete|patch)\("([^"]+)"', src, re.M):
-        if path.startswith(("/api/auth/", "/apple-touch-icon")) or path in ("/",):   # the icon is public (checked in run())
+        if path.startswith(("/api/auth/", "/apple-touch-icon")) or path in ("/", "/manifest.json"):   # public (checked in run())
             continue
         out.append((m.upper(), re.sub(r"\{[^}]+\}", lambda x: "abc" if "id" in x.group(0) or "fp" in x.group(0) else "1", path)))
     return out
@@ -198,6 +198,8 @@ def run(friend, me, recheck):
     for p in ("/api/poster/1", "/api/thumb/1/10"):
         code, _ = req("GET", p)
         check(f"GET {p} -> {code}", code == 404, "expected 404 (no 401 storm for fail2ban)")
+    code, _ = req("GET", "/manifest.json")
+    check(f"GET /manifest.json -> {code}", code == 200, "expected 200 (what a phone installs the app by)")
     for p in ("/apple-touch-icon-precomposed.png", "/apple-touch-icon-160x160.png", "/robots.txt"):
         code, _ = req("GET", p)
         want = 404 if p == "/robots.txt" else 200

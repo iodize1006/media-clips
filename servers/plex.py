@@ -280,8 +280,9 @@ def _says(old_guid, m):
     hit = _OLD_ID.match(old_guid)
     if not hit:
         return None
-    if m.get("guid", "").startswith(hit.group(0)):
-        return True
+    same = _OLD_ID.match(m.get("guid") or "")
+    if same and same.group(1) == hit.group(1):
+        return same.group(2) == hit.group(2)
     theirs = {g.get("id", "").split("://")[-1] for g in m.get("Guid") or [] if g.get("id", "").startswith(_PROVIDER[hit.group(1)] + "://")}
     return hit.group(2) in theirs if theirs else None
 

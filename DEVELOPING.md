@@ -73,4 +73,4 @@ Both are in CI (`.github/workflows/ci.yml`) with the unit suite.
 
 ## Releasing
 
-`.github/workflows/image.yml` builds the image. A tag that matches `VERSION` (`v1.0.1`) publishes `:1.0.1`, `:1.0`, `:1` and `:latest`. **Actions → Image → Run workflow** publishes a test build as `media-clips-test:latest` instead. Either way the image has to start before it's published.
+`.github/workflows/image.yml` builds the image. A tag that matches `VERSION` (`v1.1.0`) publishes `:1.1.0`, `:1.1`, `:1` and `:latest`. **Actions → Image → Run workflow** publishes a test build as `media-clips-test:latest` instead. Either way the image has to start before it's published.

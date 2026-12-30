@@ -166,7 +166,7 @@ Media Clips runs as one Docker container next to Plex.
 
 You'll need:
 - Your Plex server's address and a [Plex token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/)
-- Your own Plex account ID, which becomes the server owner's. Leave it empty the first time: Media Clips doesn't start, and `docker logs media-clips` names the number to put in.
+- Your own Plex account ID, which becomes the server owner's. Leave it empty the first time: Media Clips doesn't start, and `docker logs media-clips` names the number. Put it in and run `docker compose up -d media-clips` again (a restart alone doesn't read the file again).
 - The path where Plex sees your media (the folders in your Plex libraries)
 - Optional: Tautulli's address and API key (Tautulli → Settings → Web Interface → API key)
 
@@ -187,7 +187,7 @@ Media Clips has to be on the same Docker network as Plex (and Tautulli, if you u
 - **Add it to Plex's compose file** (simplest): paste the `media-clips:` block from [`deploy/compose.example.yml`](deploy/compose.example.yml) under that file's existing `services:` line, not a second one. If the file names its network, uncomment `networks:` in the block and put that name there.
 - **Give it its own compose file:** copy the whole example, uncomment both `networks:` parts, and put in Plex's network (`docker network ls` lists them).
 
-The image is `ghcr.io/iodize1006/media-clips:1`, for regular PCs and servers (amd64): `:1` gets every 1.x update, and never a version that needs changes to your setup. To build it yourself instead, clone this repository, run `docker build -t media-clips:local .` in it, and put `image: media-clips:local` in the compose file.
+The image is `ghcr.io/iodize1006/media-clips:1`, for regular PCs and servers (amd64): `:1` gets every 1.x update, and never a version that needs changes to your setup. To choose when you update, name the exact version instead (`:1.1.0`). To build it yourself instead, clone this repository, run `docker build -t media-clips:local .` in it, and put `image: media-clips:local` in the compose file.
 
 Then edit:
 
@@ -265,7 +265,7 @@ docker compose pull media-clips && docker compose up -d media-clips
 
 ## Privacy
 
-- **Everything stays on your server.** No telemetry; nothing is sent to the developer. The only outside connections are to plex.tv (sign-in and users' watch state) and, only if you switch on Match subtitles to audio, Hugging Face to download the speech model.
+- **Everything stays on your server.** No telemetry; nothing is sent to the developer. The only outside connections are to plex.tv (sign-in, who your server is shared with, users' watch state, and whose token `PLEX_TOKEN` is) and, only if you switch on Match subtitles to audio, Hugging Face to download the speech model.
 - **Users sign in on Plex's own page.** Their Plex token is used once, to confirm they can see your server, then dropped. It's never stored. Sign-ins end after 30 days.
 - **Users see only their own history and clips.** Spoiler filtering reads each user's watch state from your Plex server.
 - **Users' clips are temporary** and deleted when they expire (24 hours by default). Only the server owner can keep clips.

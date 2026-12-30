@@ -238,6 +238,7 @@ function fScrollTo(t, where = .5) {
   if (!G) return;
   const y = G.top0 + Math.floor(t / G.per) * G.rowH, g = el.dfscroll;
   st.fAutoUntil = performance.now() + 300;              // not a hand scroll (fFollow)
+  st.fmid = null;                                       // (a step switch sets its own again, fStep)
   g.scrollTop = Math.max(0, where === .5 ? y + G.rowH / 2 - g.clientHeight / 2 : y - g.clientHeight * where);
 }
 // The clip's top and bottom in the grid (its first and last frames' rows),
@@ -250,6 +251,7 @@ function fClipY() {
 }
 function fScrollSmooth(top, smooth = true) {
   const g = el.dfscroll, sm = smooth && !Motion.reduced();
+  st.fmid = null;
   st.fAutoUntil = performance.now() + (sm ? 700 : 300);   // not a hand scroll (fFollow)
   g.scrollTo({top: Math.max(0, top), behavior: sm ? "smooth" : "auto"});
 }
@@ -622,6 +624,7 @@ function fFollow(t) {
     const top = li.offsetTop + el.dframes.offsetTop, bot = top + li.offsetHeight;
     if (top < sc.scrollTop + topRoom() || bot > sc.scrollTop + sc.clientHeight) {
       st.fAutoUntil = now + 700;
+      st.fmid = null;
       sc.scrollTo({top: Math.max(0, top - sc.clientHeight / 3), behavior: Motion.reduced() ? "auto" : "smooth"});
     }
   }
@@ -641,6 +644,7 @@ function fSet(view, at) {
     else if (was !== "frames" && dlgData()) { const sc = el.dscroll; tv = tAt(sc.scrollTop + (topRoom() + sc.clientHeight) / 2 - el.dwrap.offsetTop, dGeo()); }
   }
   st.fview = view;
+  st.fmid = null;
   if (view !== "frames") st.fghost = null;
   st.ftap = null;
   st.dtapped = null;

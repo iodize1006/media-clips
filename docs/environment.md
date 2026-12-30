@@ -14,7 +14,7 @@ Every variable Media Clips reads from `media-clips.env` (the compose file's `env
 
 | Variable | Default | What it does |
 |---|---|---|
-| `TAUTULLI_URL` | | Tautulli's address, the same way as Plex's (`http://tautulli:8181`: its own port, 8181). Set both of Tautulli's lines or neither (a key alone uses that address). What it adds: the README's Limitations |
+| `TAUTULLI_URL` | | Tautulli's address, the same way as Plex's (`http://tautulli:8181`: its own port, 8181). Set both of Tautulli's lines or neither (a key alone uses that address). Adds every play to History, with the tracks it used |
 | `TAUTULLI_API_KEY` | | Tautulli → Settings → Web Interface → API key |
 | `OUTPUT_CODEC` | `h264` | Kept clips: `h264` or `hevc` |
 | `SHARE_CODEC` | `h264` | Temporary clips: `h264` plays everywhere |

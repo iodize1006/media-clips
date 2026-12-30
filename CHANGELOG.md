@@ -2,7 +2,7 @@
 
 What changed in each release, for people running Media Clips.
 
-## Unreleased
+## 1.1.0
 
 - **Tautulli is optional.** Leave out `TAUTULLI_URL` and `TAUTULLI_API_KEY` and History comes from Plex: one row per title at its latest viewing. Titles stopped within the first ten minutes or so can be missing there. With Tautulli set up nothing needs changing.
 - History: a play whose file was since replaced or upgraded shows and opens the copy in the library now, instead of "file removed".

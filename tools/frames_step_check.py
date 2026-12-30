@@ -114,6 +114,18 @@ def main():
             m = pg.evaluate(MID)
             check(f"the middle stays at about {m0} s ({s} s)", abs(m - m0) <= 3 * s, m)
 
+        # Jump to clip between two switches: the second keeps the clip, not where the first one was.
+        pg.evaluate("document.getElementById('dfscroll').scrollTop = 4200")
+        pg.wait_for_timeout(500)
+        pg.click("#dstep button[data-step='5']")
+        pg.wait_for_timeout(900)
+        pg.click("#djumpUp")
+        pg.wait_for_timeout(1200)
+        pg.click("#dstep button[data-step='2']")
+        pg.wait_for_timeout(700)
+        near = pg.evaluate(MID)
+        check("Jump to clip, then a switch: still at the clip", abs(near - 65) < 40, near)
+
         for w in (320, 360, 375, 412, 430):
             q = page(w, 800)
             frames(q)

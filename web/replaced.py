@@ -94,6 +94,7 @@ def current(acct, rows, now=False):
 # ---------- Seen marks and reports ----------
 
 FOLLOW_EVERY = 6 * 3600
+_no_copy = {}              # title ID -> when it was last looked for and not there
 _follow_lock = threading.Lock()
 
 
@@ -138,8 +139,16 @@ def follow(only=None):
                 SN.forget_cached()
             n = 0
             for old, it in ID.known(keys - set(live)).items():
-                now = [m for m in MS.copies(it["guid"], it["kind"]) if str(m["ratingKey"]) != old and not PX._file_gone(m)]
+                if time.time() - _no_copy.get(it["guid"], 0) < NONE_TTL:
+                    continue
+                # The item is still listed, its file not there (an upgrade under
+                # way, perhaps): only a copy in its own library takes its place.
+                now = [m for m in MS.copies(it["guid"], it["kind"]) if str(m["ratingKey"]) != old and not PX._file_gone(m)
+                       and (old not in have or str(m.get("librarySectionID")) == it["section"])]
                 if not now:
+                    if len(_no_copy) > CAP:
+                        _no_copy.clear()
+                    _no_copy[it["guid"]] = time.time()
                     continue
                 now.sort(key=lambda m: str(m.get("librarySectionID")) != it["section"])      # its own library first
                 m = now[0]

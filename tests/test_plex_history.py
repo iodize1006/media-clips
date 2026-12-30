@@ -112,7 +112,7 @@ class Base(unittest.TestCase):
         RL._off_until[0] = 0.0
         self.app.LB._tw_cache.clear()
         self.app.PX._shows.clear()
-        for cache in (self.app.PX._md_cache, self.app.PX._items, RL._found, WS._meta, self.app.AC._grants):
+        for cache in (self.app.PX._md_cache, self.app.PX._items, RL._found, RL._no_copy, WS._meta, self.app.AC._grants):
             cache.clear()
         LA.forget()
         self.app.PX._removed_off_until[0] = 0.0
@@ -300,6 +300,11 @@ class Replaced(Base):
             self.play({**self.EP, "rating_key": 100 + n, "guid": "com.plexapp.agents.hama://anidb-9/1/4", "originally_available_at": aired})
             self.assertEqual(self.row()["removed"], gone, aired)
 
+    def test_old_ids_are_compared_whole(self):
+        g = "com.plexapp.agents.thetvdb://121"
+        self.assertTrue(MS.plex._says(g + "/1/4?lang=en", {"guid": g + "?lang=en"}))
+        self.assertFalse(MS.plex._says(g + "/1/4?lang=en", {"guid": g + "39?lang=en"}))
+
     def test_a_film_the_old_id_names(self):
         g = lambda n: [{"id": f"imdb://tt{n}"}]
         self.serve({"own": [movie(10, title="Movie 9", Guid=g(1)), movie(11, title="Movie 9", Guid=g(2))]})
@@ -429,6 +434,54 @@ class Marks(Base):
         self.assertEqual([self.SN.marks(OWNER).how(ep(n)) for n in (3, 4)], ["through", None])
         plex.shows = [self.SHOW]
         self.assertEqual([(m["rating_key"], m["level"]) for m in self.cl.get("/api/seen").json()["marks"]], [("40", "through")])
+
+    def test_a_newer_choice_on_the_new_copy_is_kept(self):
+        from web import replaced as RL
+        plex = self.serve({"own": [{**self.SHOW, "ratingKey": "39"}]})
+        self.mark(39, "through", season=3, index=6)
+        self.swap(plex, [self.SHOW])
+        plex.shows = [self.SHOW]
+        self.mark(40, "through", season=1, index=2)
+        RL.follow()
+        ep = {**episode(60, s=2, e=5), "grandparentGuid": "plex://show/s"}
+        self.assertIsNone(self.SN.marks(OWNER).how(ep))               # not brought back by the old mark
+        self.assertEqual(self.SN.keys(), {"40"})
+        # The same with the move alone, both rows there.
+        self.SN.set_mark(FRIEND, "39", "through", season=3, index=6)
+        self.SN.set_mark(FRIEND, "40", "through", season=1, index=2)
+        self.SN.rekey("39", "40")
+        self.assertIsNone(self.SN.marks(FRIEND).how(ep))
+
+    def test_unmarking_a_title_marked_in_two_libraries(self):
+        two = [movie(10, guid="plex://movie/a"), movie(11, guid="plex://movie/a", sec="3")]
+        self.serve({"own": two}, {"own": {"1": "movie", "3": "movie"}})
+        self.SN.set_mark(OWNER, "10", "movie")                         # as 1.0 kept them: one each
+        self.SN.set_mark(OWNER, "11", "movie")
+        self.ID.remember([{**m, "librarySectionID": m["sec"]} for m in two])
+        self.mark(10, "movie", on=False)
+        self.assertEqual([self.SN.marks(OWNER).how(m) for m in two], [None, None])
+
+    def test_a_file_missing_for_now_stays_in_its_library(self):
+        from web import replaced as RL
+        hd, uhd = movie(10, guid="plex://movie/a"), movie(11, guid="plex://movie/a", sec="3")
+        plex = self.serve({"own": [hd, uhd]}, {"own": {"1": "movie", "3": "movie"}})
+        self.mark(10, "movie")
+        with mock.patch.object(self.app.PX, "_file_gone", lambda m: str(m["ratingKey"]) == "10"):
+            self.assertEqual(RL.follow(), 0)
+            RL._no_copy.clear()
+            self.swap(plex, [hd, uhd, movie(12, guid="plex://movie/a")])
+            self.assertEqual(RL.follow(), 1)                           # the upgrade, in its own library
+        self.assertEqual(self.SN.keys(), {"12"})
+
+    def test_titles_gone_for_good_arent_looked_for_every_time(self):
+        from web import replaced as RL
+        plex = self.serve({"own": [movie(9, guid="plex://movie/a")]})
+        self.mark(9, "movie")
+        self.swap(plex, [])
+        RL.follow()
+        n = len(plex.asked)
+        RL.follow()
+        self.assertEqual([p for _t, p, _q in plex.asked[n:] if p.endswith("/all")], [])
 
     def test_marks_from_before_get_their_id_while_the_item_is_there(self):
         from web import replaced as RL

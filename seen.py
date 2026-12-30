@@ -159,18 +159,28 @@ def keys():
 
 
 def rekey(old, new):
-    """Everyone's marks on an item that was replaced, onto the copy there now."""
+    """Everyone's marks on an item that was replaced, onto the copy there
+    now. One made on that copy since is the newer choice: it stays."""
     con = _connect()
     try:
-        con.execute("UPDATE OR REPLACE seen_marks SET rating_key = ? WHERE rating_key = ?", (str(new), str(old)))
+        con.execute("UPDATE OR IGNORE seen_marks SET rating_key = ? WHERE rating_key = ?", (str(new), str(old)))
+        con.execute("DELETE FROM seen_marks WHERE rating_key = ?", (str(old),))
         con.commit()
     finally:
         con.close()
     forget_cached()
 
 
+def _drop_twins(con, acct, rating_key, level, guid):
+    if ID.lasting(guid):
+        con.execute("DELETE FROM seen_marks WHERE account = ? AND level = ? AND rating_key != ? AND rating_key IN"
+                    " (SELECT rating_key FROM item_ids WHERE guid = ?)", (acct, level, rating_key, guid))
+
+
 def set_mark(acct, rating_key, level, on=True, season=None, index=None, guid=None):
-    """guid: the item's title ID, so unmarking also finds a mark made under another number."""
+    """guid: the item's title ID. The same title's mark at this level under
+    another number (a replaced file, a second library) goes with an unmark,
+    and gives way to a new mark: one title, one mark."""
     acct, rating_key = str(acct), str(rating_key)
     if level not in LEVELS:
         raise SeenError("unknown level")
@@ -178,20 +188,19 @@ def set_mark(acct, rating_key, level, on=True, season=None, index=None, guid=Non
         raise SeenError("bad item")
     if level == "through" and on and (season is None or index is None or int(season) < 1):
         raise SeenError("Seen through here needs a season and episode")
+    ID.connect().close()             # its table, which _drop_twins reads
     con = _connect()
     try:
         if on:
+            _drop_twins(con, acct, rating_key, level, guid)
             n = con.execute("SELECT COUNT(*) FROM seen_marks WHERE account = ?", (acct,)).fetchone()[0]
             if n >= MAX_MARKS:
                 raise SeenError("too many Seen marks; clear some first")
             con.execute("INSERT OR REPLACE INTO seen_marks (account, rating_key, level, season, idx, created)"
                         " VALUES (?,?,?,?,?,?)", (acct, rating_key, level, season, index, time.time()))
         else:
-            m = marks(acct)
-            other = {"show": m.show_mark, "season": m.season_mark, "episode": m.item_mark, "movie": m.item_mark,
-                     "through": lambda rk, g: m._at("through", m.through, rk, g)}[level]("", guid)
-            for rk in {rating_key, other} - {None}:
-                con.execute("DELETE FROM seen_marks WHERE account = ? AND rating_key = ? AND level = ?", (acct, rk, level))
+            con.execute("DELETE FROM seen_marks WHERE account = ? AND rating_key = ? AND level = ?", (acct, rating_key, level))
+            _drop_twins(con, acct, rating_key, level, guid)
         con.commit()
     finally:
         con.close()
