@@ -30,6 +30,12 @@ import {Nav} from "../main.js";
 // come near the view, FR_LOADS at a time, nearest the middle first.
 const fv = () => dlgMode() && st.fview === "frames";
 const FPAD = 56;                                      // the grid's top padding: the corner buttons float over it
+const PLAY_ROW = 48;                                  // the row ▶ Play clip takes under the search field (app.css: .playlow)
+// The room the floating buttons take over the top of the list or grid.
+function topRoom() {
+  const c = el.dpanel && el.dpanel.classList;
+  return FPAD + (c && c.contains("playlow") && !c.contains("imgside") ? PLAY_ROW : 0);
+}
 const FGUT = 44;                                      // the row times' gutter (the grid's left padding past 12 px)
 function fCols() { return Math.max(3, Math.floor((el.dfscroll.clientWidth - 24 - FGUT) / 150)); }
 function fBuild() {
@@ -188,7 +194,7 @@ function fScrub() {
   dJumpBtn();
   const G = fGeo(), g = el.dfscroll;
   if (!G || el.dfscroll.hidden) return;
-  const a = fTAt(G, g.scrollTop + FPAD / 2), b = fTAt(G, g.scrollTop + g.clientHeight);
+  const a = fTAt(G, g.scrollTop + topRoom() / 2), b = fTAt(G, g.scrollTop + g.clientHeight);
   const mid = (a + b) / 2;
   if (st.unset && st.scrub == null && st.thumbS) { st.listT = mid; previewTile(st.thumbS, "No selection ·", Math.round(mid)); }
   if (st.both || !el.win) return;
@@ -549,7 +555,7 @@ function fFollow(t) {
   const sc = el.dfscroll, now = performance.now();
   if (!(st.fUserAt && now - st.fUserAt < 3000)) {
     const top = li.offsetTop + el.dframes.offsetTop, bot = top + li.offsetHeight;
-    if (top < sc.scrollTop + FPAD || bot > sc.scrollTop + sc.clientHeight) {
+    if (top < sc.scrollTop + topRoom() || bot > sc.scrollTop + sc.clientHeight) {
       st.fAutoUntil = now + 700;
       sc.scrollTo({top: Math.max(0, top - sc.clientHeight / 3), behavior: Motion.reduced() ? "auto" : "smooth"});
     }
@@ -566,8 +572,8 @@ function fSet(view, at) {
   const was = st.fview, wasShown = dlgMode() && (was === "frames" ? !el.dfscroll.hidden : !el.dscroll.hidden);
   let tv = null;
   if (at == null && wasShown && was !== view) {
-    if (was === "frames" && st.fbuilt) { const G = fGeo(), g = el.dfscroll; if (G) tv = fTAt(G, g.scrollTop + (FPAD + g.clientHeight) / 2); }
-    else if (was !== "frames" && dlgData()) { const sc = el.dscroll; tv = tAt(sc.scrollTop + (FPAD + sc.clientHeight) / 2 - el.dwrap.offsetTop, dGeo()); }
+    if (was === "frames" && st.fbuilt) { const G = fGeo(), g = el.dfscroll; if (G) tv = fTAt(G, g.scrollTop + (topRoom() + g.clientHeight) / 2); }
+    else if (was !== "frames" && dlgData()) { const sc = el.dscroll; tv = tAt(sc.scrollTop + (topRoom() + sc.clientHeight) / 2 - el.dwrap.offsetTop, dGeo()); }
   }
   st.fview = view;
   if (view !== "frames") st.fghost = null;
@@ -614,13 +620,28 @@ function fAct(t, a) {
 // ▶ Play clip: Find full screen hides the pane, so a pill at the top of
 // Find's card leaves full screen and plays the clip in the same tap. Shown
 // whenever full screen has a clip (opened into it or entered with the
-// button); not while the search field spans the card's top row. Colours
-// inverted from the page.
+// button). On the corner buttons' row, or under the search field while a
+// query is on and the field spans that row (.playlow). Colours inverted from
+// the page.
 function playSync() {
   const b = el && el.dplayBtn;
   if (!b || !b.isConnected) return;
-  const show = FindFull.isOn() && !!st && !!st.d && !st.unset && !st.dsOpen && !st.d.unclippable;
+  const show = FindFull.isOn() && !!st && !!st.d && !st.unset && !st.d.unclippable;
   if (b.hidden === show) b.hidden = !show;
+  playLow(show && el.dpanel.classList.contains("dsopen"));
+}
+// The pill's row under the search field comes or goes. The list and the grid
+// make room for it above their first row, and what's in view stays where it
+// is; at the very top the first row moves clear of the pill instead.
+function playLow(low) {
+  const c = el.dpanel.classList;
+  if (c.contains("playlow") === low) return;
+  const sc = fv() ? el.dfscroll : el.dscroll, at = sc.scrollTop, room = topRoom();
+  c.toggle("playlow", low);
+  st.fAutoUntil = performance.now() + 300;     // not a hand scroll (fFollow)
+  sc.scrollTop = at ? Math.max(0, at + topRoom() - room) : 0;
+  if (c.contains("imgside")) { st.dlistH = 0; fitDlist(); }   // the strip and the list under it move
+  if (fv()) fPaint();
 }
 function playClip() {
   if (!st || st.unset) return;
@@ -786,6 +807,6 @@ function bindFindFrames() {
 }
 
 export {
-  bandDraw, playSync, bandHalves, bandPieces, bindFindFrames, endToRefine, fClipY, fFollow, FindFull, FPAD, fPaint, fScrollSmooth, fScrollTo, fScrub,
-  fSet, fv, gridFl, gridGeo, gridKAt, gridRow
+  bandDraw, playSync, bandHalves, bandPieces, bindFindFrames, endToRefine, fClipY, fFollow, FindFull, fPaint, fScrollSmooth, fScrollTo, fScrub,
+  fSet, fv, gridFl, gridGeo, gridKAt, gridRow, topRoom
 };
