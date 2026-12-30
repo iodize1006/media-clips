@@ -26,7 +26,7 @@ METHODS = ("GET", "POST", "PUT", "DELETE", "PATCH")
 # Signed out, only these may answer with anything but a refusal. A new public
 # route has to be added here on purpose.
 PUBLIC = {"/", "/index.html", "/signed-in.html", "/api/auth/pin", "/api/auth/logout", "/api/auth/me",
-          "/apple-touch-icon1.png"}
+          "/apple-touch-icon1.png", "/manifest.json"}      # the app's name and icons, read before sign-in
 OWNER_ONLY = re.compile(r"^/(admin$|admin\.html$|api/admin/|api/health$)")
 
 
