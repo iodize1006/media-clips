@@ -23,6 +23,10 @@ from web import api_play as APL
 
 router = APIRouter()
 
+# One transparent pixel.
+NO_PICTURE = (b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00"
+              b",\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;")
+
 
 def _account_seasons(acct, show_key, seasons):
     """Plex's season list with viewedLeafCount as this account's: the owner's
@@ -221,7 +225,10 @@ def poster(rating_key: int, w: int = Query(160, ge=40, le=600), wide: bool = Fal
         body, ctype = MS.poster(rating_key, w, w * 9 // 16 if wide else w * 3 // 2)
     except urllib.error.HTTPError as e:
         if e.code in (400, 404, 500):  # no picture (Plex's resizer answers 500 for one it can't read)
-            return Response(status_code=404)
+            # An empty picture, not an error: the page then shows its plain
+            # box rather than the browser's broken-image icon. Not kept long,
+            # as one may be added.
+            return Response(NO_PICTURE, media_type="image/gif", headers={"Cache-Control": "private, max-age=600"})
         raise c.ClipError(f"poster {rating_key}: Plex answered HTTP {e.code}", status=502, public="Media server unavailable") from e
     except OSError as e:
         raise c.ClipError(f"poster {rating_key}: {e}", status=502) from e

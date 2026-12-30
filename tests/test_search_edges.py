@@ -97,6 +97,27 @@ class SearchEdgeCases(unittest.TestCase):
             self.assertEqual(self.cl.get("/api/poster/509", params={"w": 192, "wide": 1}).content, b"REAL")
         A.LB._hidden_art.clear()
 
+    def test_an_item_with_no_picture_gets_an_empty_one(self):
+        """A removed title's row in History: a plain box, not the browser's
+        broken-image icon. Plex being away is still an error."""
+        import io
+        import urllib.error
+        from PIL import Image
+        A = self.app
+
+        def plex(code):
+            def urlopen(req, timeout=None):
+                raise urllib.error.HTTPError(req.full_url, code, "", {}, io.BytesIO(b""))
+            return mock.patch.object(A.CM.urllib.request, "urlopen", urlopen)
+        with mock.patch.object(CFG, "PLEX_URL", "http://plex"), mock.patch.object(A.ALB.AC, "may_see", return_value=True):
+            with plex(404):
+                r = self.cl.get("/api/poster/509")
+            self.assertEqual((r.status_code, r.headers["content-type"]), (200, "image/gif"))
+            im = Image.open(io.BytesIO(r.content)).convert("RGBA")
+            self.assertEqual((im.size, im.getpixel((0, 0))[3]), ((1, 1), 0))
+            with plex(503):
+                self.assertEqual(self.cl.get("/api/poster/509").status_code, 502)
+
     def test_masked_close_match_sends_no_words(self):
         """A masked close-phrase line keeps its tag but not its own words."""
         q = "i knew someone was lighting the lighthoose"
