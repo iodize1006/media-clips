@@ -23,5 +23,25 @@ class Fixed(unittest.TestCase):
         self.assertNotIn("fade", A.label_chain(A.fixed(item("movie"), fade=0), 30))
 
 
+class Scripts(unittest.TestCase):
+    def runs(self, text):
+        f = A._Fonts(20)
+        names = {id(f.main): "main"}
+        for s in ("cjk", "thai"):
+            f._other[s] = object()
+            names[id(f._other[s])] = s
+        return [(t, names[id(x)]) for t, x in f.runs(text)]
+
+    def test_latin_is_one_run_in_the_main_font(self):
+        self.assertEqual(self.runs("Bramble Éclair · 1:05"), [("Bramble Éclair · 1:05", "main")])
+        self.assertEqual(self.runs(""), [("", "main")])
+
+    def test_each_script_gets_its_font_and_no_letter_is_lost(self):
+        text = "千と千尋 · 기생충 (2001) ปีนี้…"
+        got = self.runs(text)
+        self.assertEqual([n for _, n in got], ["cjk", "main", "cjk", "main", "thai", "main"])
+        self.assertEqual("".join(t for t, _ in got), text)
+
+
 if __name__ == "__main__":
     unittest.main()

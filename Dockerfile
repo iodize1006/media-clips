@@ -15,8 +15,9 @@ RUN sed -i 's/^Components: main$/Components: main non-free non-free-firmware/' \
  && apt-get update \
  && apt-get install -y --no-install-recommends \
         ffmpeg intel-media-va-driver-non-free libmfx-gen1.2 mesa-va-drivers vainfo \
-        fontconfig fonts-dejavu-core \
+        fontconfig fonts-dejavu-core fonts-noto-cjk fonts-tlwg-loma-otf \
         tesseract-ocr tesseract-ocr-eng \
+ && rm -f /usr/share/fonts/opentype/noto/NotoSerifCJK-*.ttc \
  && rm -rf /var/lib/apt/lists/*
 
 # tesseract-ocr(-eng): OCR of image subtitles (pgs.py, vobsub.py); ~30 MB.
@@ -34,7 +35,10 @@ RUN mkdir -p /usr/local/share/tessdata \
  && TESSDATA_PREFIX=/usr/local/share/tessdata setpriv --reuid=1000 --regid=1000 --clear-groups tesseract --list-langs | grep -qx eng
 
 # fonts-dejavu-core: fallback for subtitle burn-in (the slim image has no
-# fonts). XDG_CACHE_HOME: fontconfig needs a writable cache as UID 1000.
+# fonts). fonts-noto-cjk (Chinese, Japanese, Korean; ~40 MB, its serif files
+# removed above) and fonts-tlwg-loma-otf (Thai): the letters DejaVu and Anton
+# lack, picked by fontconfig letter by letter for burn-in and GIF captions,
+# and by attribution.py for the label. XDG_CACHE_HOME: fontconfig needs a writable cache as UID 1000.
 # LIBVA_MESSAGING_LEVEL=1: hide the libva info lines, keep errors.
 # No LIBVA_DRIVER_NAME here (forcing iHD is wrong on AMD); the env file can
 # still set one.

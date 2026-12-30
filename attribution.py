@@ -26,6 +26,11 @@ import re
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+# Scripts FONT has no letters for: (pattern, font file).
+CJK_FONT = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
+THAI_FONT = "/usr/share/fonts/opentype/tlwg/Loma-Bold.otf"
+_SCRIPTS = re.compile("(?P<cjk>[\u1100-\u11ff\u2e80-\u9fff\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff"
+                      "\ufe30-\ufe4f\uff00-\uffef\U00020000-\U0003ffff]+)|(?P<thai>[\u0e00-\u0e7f]+)")
 SEP = " · "
 PARTS = ("title", "year", "code", "eptitle", "time")
 CORNERS = ("tl", "tr")
@@ -138,11 +143,46 @@ def label_lines(item, start, parts, width, max_px):
     return [_fit(head, width, max_px), _fit(rest, width, max_px)]
 
 
-def _font(px):
+def _font(px, path=FONT):
     try:
-        return ImageFont.truetype(FONT, px)
+        return ImageFont.truetype(path, px)
     except OSError:
         return ImageFont.load_default(px)
+
+
+class _Fonts:
+    """The label's font, with another one for the letters it lacks (Chinese,
+    Japanese, Korean, Thai). Every run sits on the main font's baseline."""
+
+    def __init__(self, px):
+        self.px, self.main, self._other = px, _font(px), {}
+        self.ascent, self.descent = self.main.getmetrics()
+
+    def _for(self, script):
+        if script not in self._other:
+            self._other[script] = _font(self.px, CJK_FONT if script == "cjk" else THAI_FONT)
+        return self._other[script]
+
+    def runs(self, text):
+        """[(text, font)] in order."""
+        out, at = [], 0
+        for m in _SCRIPTS.finditer(text):
+            if m.start() > at:
+                out.append((text[at:m.start()], self.main))
+            out.append((m.group(), self._for(m.lastgroup)))
+            at = m.end()
+        if at < len(text) or not out:
+            out.append((text[at:], self.main))
+        return out
+
+    def width(self, text):
+        return sum(f.getlength(t) for t, f in self.runs(text))
+
+    def draw(self, d, xy, text, fill):
+        x, y = xy
+        for t, f in self.runs(text):
+            d.text((x, y + self.ascent), t, font=f, fill=fill, anchor="ls")
+            x += f.getlength(t)
 
 
 def layout(out_h):
@@ -156,13 +196,12 @@ def render(item, start, opts, out_w, out_h, dest):
     so a picture a pixel or two off from out_w still gets the right gap.
     Top right: the lines are right-aligned, so they hug the corner."""
     fs, margin = layout(out_h)
-    font = _font(fs)
+    font = _Fonts(fs)
     padx, pady, radius = round(fs * .55), round(fs * .32), round(fs * .45)
     max_px = int(out_w * MAX_W) - 2 * padx
-    lines = label_lines(item, start, opts["parts"], font.getlength, max_px)
-    asc, desc = font.getmetrics()
-    lh, gap = asc + desc, round(fs * LINE_GAP)
-    widths = [font.getlength(t) for t in lines]
+    lines = label_lines(item, start, opts["parts"], font.width, max_px)
+    lh, gap = font.ascent + font.descent, round(fs * LINE_GAP)
+    widths = [font.width(t) for t in lines]
     w = int(max(widths) + .999) + 2 * padx
     h = len(lines) * lh + (len(lines) - 1) * gap + 2 * pady
     right = opts["corner"] == "tr"
@@ -175,11 +214,11 @@ def render(item, start, opts, out_w, out_h, dest):
     shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     sd = ImageDraw.Draw(shadow)
     for (x, y), t in zip(pos, lines):
-        sd.text((x, y + max(1, fs // 18)), t, font=font, fill=(0, 0, 0, 150))
+        font.draw(sd, (x, y + max(1, fs // 18)), t, (0, 0, 0, 150))
     img = Image.alpha_composite(img, shadow.filter(ImageFilter.GaussianBlur(max(1, fs / 14))))
     d = ImageDraw.Draw(img)
     for (x, y), t in zip(pos, lines):
-        d.text((x, y), t, font=font, fill=(255, 255, 255, 255))
+        font.draw(d, (x, y), t, (255, 255, 255, 255))
     img.save(dest)
     return dest, margin, lines
 

@@ -35,6 +35,6 @@ Current behaviour only. A clip sent over text loses its filename and `title` tag
 - **Share title:** the attribution line (`attrib_text` in the job view).
 - **API:** `POST /api/clips` `attrib`: null = off, anything else = on. The server draws the fixed label whatever corner, parts and fade say; the page sends the fixed values (`{corner: "tl", parts, fade: 4}`). Job views and records carry `attrib` and `attrib_text`.
 
-## Known limit
+## Other scripts
 
-DejaVu has no Chinese, Japanese, Korean or Thai glyphs. Plex's `title` is normally English or romanized (the app never uses `originalTitle` for the label), so this only bites with a Japanese-language library, Plex's "Use original title", a hand-edited title or a show with no English name. Not handled.
+DejaVu has no Chinese, Japanese, Korean or Thai letters. Those are drawn in Noto Sans CJK Bold and Loma Bold, run by run, on the same baseline (`attribution._Fonts`); a label without any is drawn exactly as with DejaVu alone. Chinese characters take their Japanese shapes, since a title doesn't say which language it's in.

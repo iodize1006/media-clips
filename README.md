@@ -82,7 +82,6 @@ Mobile-first clip and GIF creation from your Plex server, with spoiler-filtered 
 - subdomain only, no subfolder setups
 - managed Plex Home profiles (no email or password of their own) can't sign in as themselves
 - OCR for English only
-- Chinese, Japanese and Korean text draws as boxes in captions
 
 ### Planned
 - Support for Plex-only installs without Tautulli running in parallel
