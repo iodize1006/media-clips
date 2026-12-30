@@ -1972,13 +1972,13 @@ async function loadUg() {
 }
 document.querySelectorAll("[data-ugdays]").forEach(b => b.addEventListener("click", () => { ug.days = +b.dataset.ugdays; ug.who = null; renderUg(); loadUg(); }));
 
-// Tautulli is required: what's wrong with it, at the top, until fixed.
+// What's wrong with Tautulli, when it's set up, or without it the owner's account: at the top, until fixed.
 async function loadTau() {
   try {
     const d = await call("GET", "/api/admin/tautulli");
     $("tauWarn").hidden = d.ok;
-    if (!d.ok) $("tauWarn").innerHTML = `<b>Tautulli not working</b>${esc(d.error)}
-      History, Now playing, posters and clips all need it.`;
+    if (!d.ok) $("tauWarn").innerHTML = d.tautulli ? `<b>Tautulli not working</b>${esc(d.error)}
+      History needs it while it's set up.` : `<b>Wrong Plex account</b>${esc(d.error)}`;
   } catch {}
 }
 

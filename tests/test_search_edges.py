@@ -176,7 +176,7 @@ class SearchEdgeCases(unittest.TestCase):
         try:
             A.PX._items.clear()
             item = types.SimpleNamespace(rating_key="1")
-            with mock.patch.object(A.PX, "ITEMS_CAP", 5), mock.patch.object(A.c, "inspect_library", lambda k: item), \
+            with mock.patch.object(A.PX, "ITEMS_CAP", 5), mock.patch.object(A.c, "inspect_library", lambda k, selected=None: item), \
                     mock.patch.object(A.PX, "_metas", lambda keys: {str(k): {"librarySectionID": 1} for k in keys}), \
                     mock.patch.object(A.PX.LA, "require", lambda acct, m: None):
                 for k in range(12):

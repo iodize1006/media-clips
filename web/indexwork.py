@@ -29,12 +29,18 @@ def _startup_checks(sleep=time.sleep):
 
 
 def _tautulli_startup_check(sleep=time.sleep):
-    """Tautulli is required: say plainly in the log what's wrong with it,
+    """Tautulli is optional. Set up, say plainly in the log what's wrong with it,
     at start, rather than leaving it to the first History load. And one
     warning when OWNER_PLEX_ID isn't one of its users: the app runs, but
     nobody is the owner (no /admin, no vault) until the ID is put right.
     Never a stop. While Tautulli can't be reached the check tries again
     for a few minutes, then gives up without the warning."""
+    if not MS.tracker():
+        CM.log.info("tautulli: not set up; History comes from Plex")
+        e = c.tautulli_check()
+        if e:
+            CM.log.warning("%s", e)
+        return
     for attempt in range(STARTUP_TRIES):
         e = c.tautulli_check()
         if e is None:
@@ -45,7 +51,7 @@ def _tautulli_startup_check(sleep=time.sleep):
                            "server owner's Plex account ID (open yourself in Tautulli → Users; the number after user_id= in the address).", c.OWNER_PLEX_ID)
             return
         if attempt == 0:
-            CM.log.error("tautulli: %s Media Clips needs Tautulli for History.", e)
+            CM.log.error("tautulli: %s History needs it while it's set up.", e)
         if attempt + 1 < STARTUP_TRIES:
             sleep(STARTUP_WAIT)
     CM.log.info("tautulli: still not answering; the owner ID wasn't checked against its users")

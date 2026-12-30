@@ -1,6 +1,6 @@
 # Environment variables
 
-Every variable Media Clips reads from `media-clips.env` (the compose file's `env_file:`). Only the five required ones are in the template; add any other line yourself. Recreate the container after a change: `docker compose up -d media-clips`.
+Every variable Media Clips reads from `media-clips.env` (the compose file's `env_file:`). Only the required ones and Tautulli's are in the template; add any other line yourself. Recreate the container after a change: `docker compose up -d media-clips`.
 
 ## Required
 
@@ -8,14 +8,14 @@ Every variable Media Clips reads from `media-clips.env` (the compose file's `env
 |---|---|
 | `PLEX_URL` | Plex's address as the container reaches it: the container name and Plex's own port on a shared Docker network (`http://plex:32400`, not a port mapped on the host), otherwise the server's IP (`http://192.168.1.10:32400`) |
 | `PLEX_TOKEN` | A [Plex token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/) for the server owner's account |
-| `TAUTULLI_URL` | Tautulli's address, the same way (`http://tautulli:8181`: its own port, 8181) |
-| `TAUTULLI_API_KEY` | Tautulli → Settings → Web Interface → API key |
-| `OWNER_PLEX_ID` | The server owner's Plex account ID: open yourself in Tautulli → Users; it's the number after `user_id=` in the address. This account gets `/admin`, Keep in vault and no limits |
+| `OWNER_PLEX_ID` | The server owner's Plex account ID. Start once with it empty and the container's log names the number (`docker logs media-clips`), or open yourself in Tautulli → Users: it's the number after `user_id=` in the address. This account gets `/admin`, Keep in vault and no limits |
 
 ## Optional
 
 | Variable | Default | What it does |
 |---|---|---|
+| `TAUTULLI_URL` | | Tautulli's address, the same way as Plex's (`http://tautulli:8181`: its own port, 8181). Set both of Tautulli's lines or neither (a key alone uses that address). What it adds: the README's Limitations |
+| `TAUTULLI_API_KEY` | | Tautulli → Settings → Web Interface → API key |
 | `OUTPUT_CODEC` | `h264` | Kept clips: `h264` or `hevc` |
 | `SHARE_CODEC` | `h264` | Temporary clips: `h264` plays everywhere |
 | `INDEX_LANG` | `eng` | The dialogue index's language |

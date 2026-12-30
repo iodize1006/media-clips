@@ -10,7 +10,7 @@ Main endpoints:
     GET /api/library/show/{rk}?season=    a show's seasons and one season's episodes
     GET /api/library/item/{rating_key}    Clip screen details for a library item (no viewing)
     GET /api/thumb/{part_id}/{seconds}    Plex preview thumbnail for the slider
-    GET /api/poster/{rating_key}          poster via Tautulli's image proxy
+    GET /api/poster/{rating_key}          poster, resized by the media server
     GET /api/still?t=&<item>              full-res JPEG at t seconds
     GET /api/cuts?start=&end=&<item>      shot cuts for the Refine bar's snap points (cuts.py)
     GET /api/sub-lines?sub_id=&lang=&<item>  text subtitle lines (Dialogue mode) + the rules' analysis; 202 + progress while read
@@ -50,7 +50,7 @@ with the problem named (web/setupmode.py).
 
 Accounts: everything per user (history, sessions, opened items, clips and
 their records) is keyed by an account ID from web/access.py's account():
-the signed-in Plex account (Tautulli's user ID is the Plex account ID).
+the signed-in Plex account (the Plex account ID).
 Episode titles and thumbnails go through spoilers.py before they leave.
 """
 import os

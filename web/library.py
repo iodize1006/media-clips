@@ -32,7 +32,7 @@ def _tautulli_watched(acct, key, by):
         if hit and now - hit[0] < TW_TTL:
             return hit[1]
     try:
-        rows = MS.plays(user_id=acct, length=2000, **{by: key}).get("data") or []
+        rows = (MS.plays(user_id=acct, length=2000, **{by: key}).get("data") or []) if MS.tracker() else []
     except c.ClipError as e:
         CM.log.warning("watch state for %s: %s; counting as unwatched", acct, e)
         rows = []

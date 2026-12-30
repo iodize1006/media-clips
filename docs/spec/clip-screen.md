@@ -83,7 +83,7 @@ Red on both rows; the key is in the header.
 
 - **Now playing:** a line at the pause point.
 - **History row:** Tautulli keeps only a whole-number `percent_complete`, so a dashed band covers ±0.5% of it. If the media server's resume point (`viewOffset`) falls inside the band (±5 s), it's the same stop and shows as an exact line.
-- **Library item:** the resume point as an exact line, when partly watched.
+- **Library item, and History without Tautulli:** the account's own resume point as an exact line, when partly watched.
 - No marker at 0% or from 90%.
 
 ## No selection yet

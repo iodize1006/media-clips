@@ -72,6 +72,7 @@ def main():
     ap.add_argument("--two-line", action="store_true", help="every third subtitle on two lines (use a new --tmp)")
     ap.add_argument("--silences", action="store_true", help="no lines 1:30-2:30 and 5:00-5:45, for `without dialogue` rows (use a new --tmp)")
     ap.add_argument("--h264", action="store_true", help="previews in H.264 and AAC, as on a real server (for a browser that plays them: real Chrome, not Playwright's Chromium)")
+    ap.add_argument("--no-tautulli", action="store_true", help="a server without Tautulli: History is Plex's last-watched list")
     ap.add_argument("--tmp", default=os.path.join(tempfile.gettempdir(), "mc-mock"))
     a = ap.parse_args()
     os.makedirs(a.tmp, exist_ok=True)
@@ -82,7 +83,8 @@ def main():
     for d in ("share", "clips", "config"):
         os.makedirs(os.path.join(a.tmp, d), exist_ok=True)
     os.environ.update(SETTINGS_DB=os.path.join(a.tmp, "config", "s.db"), OWNER_PLEX_ID="1",
-                      PREVIEW_ENCODER="libx264" if a.h264 else "libvpx-vp9")
+                      PREVIEW_ENCODER="libx264" if a.h264 else "libvpx-vp9",
+                      TAUTULLI_API_KEY="" if a.no_tautulli else "mock", TAUTULLI_URL="")
     dur = 5400 if a.long else 600
     src = make_media(a.tmp, a.hdr, dur, a.late_ms, a.two_line, a.silences)
 
@@ -126,7 +128,7 @@ def main():
                {"type": "3", "id": 4, "subtitle_codec": "srt", "subtitle_language_code": "eng",
                 "title": "English (Forced)", "subtitle_forced": "1", "selected": "1"}]
 
-    def inspect_library(rating_key):
+    def inspect_library(rating_key, selected=None):
         # 800 (Northbound): the same file listed with no subtitle tracks, for
         # the "Unavailable · no subtitle track" screen.
         none = str(rating_key) == "800"
@@ -173,6 +175,12 @@ def main():
             return {"data": rows, "recordsFiltered": len(rows)}
         return real_tautulli(cmd, **params)
     MS.tautulli.call = tautulli
+
+    def last_watched(kinds, starts, size, token=None, search=""):
+        rows = [("1", 0, {**F.meta(700), "lastViewedAt": now - 7200, "duration": dur * 1000, "viewOffset": 184000}),
+                ("2", 0, {**F.meta(506), "lastViewedAt": now - 3600, "duration": dur * 1000})]
+        return ([r for r in rows if r[2]["type"] in kinds and r[1] >= starts.get(r[0], 0)], {"1": 1, "2": 1})
+    MS.last_watched = last_watched
     MS.sessions = lambda owner_id: [session]
 
     # The opened item carries the play's own title and label, so the

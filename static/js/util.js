@@ -88,7 +88,9 @@ const langName = code => LANGS[code] || code || "?";
 
 // "row/ROW/RATING_KEY" or "now/SESSION_KEY": the tail of a Clip or Done route.
 const itemPath = item => (item.library_key ? `lib/${item.library_key}` : item.session_key
-  ? `now/${encodeURIComponent(item.session_key)}` : `row/${item.row_id}/${item.rating_key}`) + (item.fromSearch ? "?from=search" : "");
+  ? `now/${encodeURIComponent(item.session_key)}` : `row/${item.row_id}/${item.rating_key}`) + (item.fromSearch ? "?from=search" : item.fromHistory ? "?from=history" : "");
+// A History row's name in `known`: its play, or without Tautulli (one row a title) its item.
+const rowId = r => String(r.row_id ?? `lib:${r.rating_key}`);
 // The item as API parameters: a library pick, a live session or a history row.
 const itemParams = item => item.library_key ? {library_key: Number(item.library_key)}
   : item.session_key ? {session_key: item.session_key}
@@ -114,5 +116,5 @@ const Settings = (() => {
 })();
 
 export {
-  api, fmtLeft, fmtWhen, heading, itemParams, itemPath, langName, Settings, shortTime
+  api, fmtLeft, fmtWhen, heading, itemParams, itemPath, langName, rowId, Settings, shortTime
 };

@@ -105,7 +105,45 @@ def machine_id():
     return plex.machine_id()
 
 
+def token_account():
+    """The account the server's token belongs to (its owner's, set up right).
+    Raises OSError or ValueError."""
+    return plex.token_account()
+
+
 # ---------- play history ----------
+
+def tracker():
+    """Is there a play tracker (Tautulli) set up? Half set up counts: what's
+    missing is then said, rather than History quietly changing its source."""
+    return bool(CFG.TAUTULLI_URL or CFG.TAUTULLI_API_KEY)
+
+
+def last_watched(kinds, starts, size, token=plex.OWNER, search=""):
+    """An account's titles by when each was last watched, newest first, from
+    the media server alone: [(library, position in it, row)], and {library:
+    how many it has}. starts: {library: position to go on from}."""
+    return plex.last_watched(kinds, starts, size, token, search)
+
+
+def copies(guid, kind):
+    """The items the library has now for a title, by the ID that outlives
+    its file: a replaced file's old plays point at an item that's gone."""
+    return plex.copies(guid, kind)
+
+
+def copies_by_name(row, shows=None):
+    """The same for a play recorded under an older kind of ID: by title and
+    year, or show, season and episode, checked against what that ID or the
+    air date says. [] unless exactly one title fits. shows: a dict to keep
+    between the calls for one page of plays."""
+    return plex.copies_by_name(row, shows)
+
+
+def selected_tracks(item_id, token):
+    """IDs of the tracks an account has selected on an item."""
+    return plex.selected_tracks(item_id, token)
+
 
 def plays(**params):
     """{"data": rows, "recordsFiltered": total}, by the tracker's own filters."""

@@ -155,10 +155,27 @@ def _not_in_library(rating_key):
                      public="No longer in the library")
 
 
+def owner_check():
+    """Without Tautulli: is OWNER_PLEX_ID the account PLEX_TOKEN belongs to?
+    History, stop points and the owner's watched state are read with that
+    token. None when it is, or when plex.tv can't say; else a ServerError."""
+    try:
+        acct = MS.token_account()
+    except (OSError, ValueError):
+        return None
+    if acct == str(OWNER_PLEX_ID):
+        return None
+    return ServerError(f"PLEX_TOKEN belongs to Plex account {acct}, but OWNER_PLEX_ID is {OWNER_PLEX_ID}. Both must be the "
+                       "server owner's. Check them in media-clips.env.", "bad_user")
+
+
 def tautulli_check():
     """The setup as a whole, for /admin and the startup log: reachable,
     the key accepted, and OWNER_PLEX_ID one of its users. None when
-    all is well, else the TautulliError."""
+    all is well, else the TautulliError. Not set up at all is fine
+    (Tautulli is optional): then only the owner is checked."""
+    if not MS.tracker():
+        return owner_check()
     try:
         users = MS.tracker_users()
     except TautulliError as e:
@@ -1170,14 +1187,18 @@ def inspect_session(session_key, user_id=None):
     return _inspect(MS.session_tracks(s, md), s["rating_key"], None, md=md), s
 
 
-def inspect_library(rating_key):
+def inspect_library(rating_key, selected=None):
     """An item picked from the library, with no viewing behind it. The
-    'recorded' tracks are the ones Plex has selected for the owner's account
-    now (what Plex would play), so the track rules (pick_audio,
-    pick_subtitle) and the Clip screen work unchanged."""
+    'recorded' tracks are the ones Plex has selected now (what Plex would
+    play), so the track rules (pick_audio, pick_subtitle) and the Clip
+    screen work unchanged. selected: the IDs of the ones another account
+    has selected; None for the owner's."""
     md = MS.item(rating_key)
     if not md:
         raise _not_in_library(rating_key)
+    if selected is not None:
+        for s in (s for v in md["media_info"] for p in v["parts"] for s in p["streams"]):
+            s["selected"] = 1 if s["id"] in selected else 0
     return _inspect(_library_sd(md), rating_key, None, md=md)
 
 

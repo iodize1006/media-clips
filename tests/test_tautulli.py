@@ -114,6 +114,58 @@ class TautulliErrors(unittest.TestCase):
             self.assertEqual(c.tautulli_check().reason, "unset")
 
 
+class WithoutTautulli(unittest.TestCase):
+    """Neither variable set: off, and nothing to warn about, unless the
+    token isn't the owner's."""
+    def setUp(self):
+        p = mock.patch.multiple(CFG, TAUTULLI_URL="", TAUTULLI_API_KEY="", PLEX_TOKEN="t")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def check(self, answer):
+        with mock.patch.object(MS.plex, "tv", side_effect=[answer]), mock.patch.object(c, "OWNER_PLEX_ID", "7"):
+            return c.tautulli_check()
+
+    def test_off_is_fine(self):
+        self.assertFalse(MS.tracker())
+        self.assertIsNone(self.check({"id": 7}))
+
+    def test_someone_elses_token(self):
+        e = self.check({"id": 8})
+        self.assertEqual(e.reason, "bad_user")
+        self.assertIn("account 8", str(e))
+        self.assertNotIn("8", e.public)
+
+    def test_plex_tv_not_answering_isnt_a_warning(self):
+        for bad in (OSError("down"), {}, [], {"id": "x"}):
+            self.assertIsNone(self.check(bad), bad)
+
+    def test_half_set_up_is_still_wrong(self):
+        with mock.patch.object(CFG, "TAUTULLI_URL", "http://t"):
+            self.assertTrue(MS.tracker())
+            self.assertEqual(c.tautulli_check().reason, "unset")
+
+    def test_the_two_variables(self):
+        import importlib.util
+        import os
+        def read(**env):
+            with mock.patch.dict(os.environ, {"TAUTULLI_URL": "", "TAUTULLI_API_KEY": "", **env}):
+                spec = importlib.util.spec_from_file_location("cfg_try", CFG.__file__)
+                m = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(m)
+            return m.TAUTULLI_URL, m.TAUTULLI_API_KEY
+        self.assertEqual(read(), ("", ""))
+        self.assertEqual(read(TAUTULLI_API_KEY="k"), ("http://tautulli:8181", "k"))       # as in 1.0
+        self.assertEqual(read(TAUTULLI_URL="http://t:1/"), ("http://t:1", ""))
+        self.assertEqual(read(TAUTULLI_URL="http://t:1", TAUTULLI_API_KEY="k"), ("http://t:1", "k"))
+
+    def test_the_start_log(self):
+        from web import indexwork as IW
+        with mock.patch.object(c, "tautulli_check", lambda: None), self.assertLogs("uvicorn.error", "INFO") as lg:
+            IW._tautulli_startup_check(sleep=lambda s: self.fail("waited"))
+        self.assertEqual([r.levelname for r in lg.records], ["INFO"])
+
+
 class OwnerWarningAtStart(unittest.TestCase):
     """The start-up check: one warning when OWNER_PLEX_ID isn't one of
     Tautulli's users, never a stop; tried again while Tautulli is still

@@ -4,5 +4,6 @@ import os
 
 PLEX_URL = os.environ.get("PLEX_URL", "").rstrip("/")
 PLEX_TOKEN = os.environ.get("PLEX_TOKEN", "")
-TAUTULLI_URL = os.environ.get("TAUTULLI_URL", "http://tautulli:8181")
+# Tautulli is optional: neither set, it's off. A key alone uses its usual address.
 TAUTULLI_API_KEY = os.environ.get("TAUTULLI_API_KEY", "")
+TAUTULLI_URL = os.environ.get("TAUTULLI_URL", "").rstrip("/") or ("http://tautulli:8181" if TAUTULLI_API_KEY else "")

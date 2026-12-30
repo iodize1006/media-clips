@@ -14,6 +14,7 @@ import listen as LS
 import worker as WK
 import settings as S
 import reports as RP
+import servers as MS
 import libaccess as LA
 from fastapi import APIRouter
 from web import common as CM
@@ -42,9 +43,10 @@ def _scope_error(fn, *a):
 
 @router.get("/api/admin/tautulli")
 def admin_tautulli():
-    """Tautulli's setup, checked now, for the warning at the top of /admin."""
+    """Tautulli's setup (without it: the owner's), checked now, for the
+    warning at the top of /admin."""
     e = c.tautulli_check()
-    return {"ok": e is None, "reason": e.reason if e else None, "error": str(e) if e else None}
+    return {"ok": e is None, "tautulli": MS.tracker(), "reason": e.reason if e else None, "error": str(e) if e else None}
 
 
 @router.get("/api/admin/media-folders")

@@ -1,6 +1,7 @@
 """Plex Media Server and plex.tv."""
 import http.client
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -196,6 +197,114 @@ def item(item_id, show_year=True):
     return out
 
 
+def selected_tracks(item_id, token):
+    """Raises OSError or ValueError."""
+    rows = (get(f"/library/metadata/{int(item_id)}", token).get("MediaContainer") or {}).get("Metadata") or []
+    return {_s(s.get("id")) for m in rows for media in m.get("Media") or [] for p in media.get("Part") or []
+            for s in p.get("Stream") or [] if _flag(s.get("selected"))}
+
+
+# ---------- a title's items ----------
+
+KINDS = {"movie": 1, "episode": 4}
+SECTIONS = {"movie": "movie", "episode": "show"}      # which libraries hold them
+
+
+LOOKUP_S = 4              # one look for a title's copies: History waits on it
+_kinds = (0, None)        # (time, the owner's library list), for the copy lookups
+
+
+def _section_rows(key, **q):
+    """A library listing's rows, each with its library's number (a listing
+    gives that once, on the whole answer)."""
+    mc = query(f"/library/sections/{key}/all?" + urllib.parse.urlencode(q), LOOKUP_S).get("MediaContainer") or {}
+    return [{"librarySectionID": key, **m} for m in mc.get("Metadata") or []]
+
+
+def _of_kind(kind, token=OWNER):
+    return [str(d["key"]) for d in libraries(token) if d.get("type") == SECTIONS[kind]]
+
+
+def _owners(kind):
+    """_of_kind as the owner, the list kept a minute: a page of old plays asks for each."""
+    global _kinds
+    at, dirs = _kinds
+    if dirs is None or time.time() - at > 60:
+        dirs = libraries(timeout=LOOKUP_S)
+        _kinds = (time.time(), dirs)
+    return [str(d["key"]) for d in dirs if d.get("type") == SECTIONS[kind]]
+
+
+def copies(guid, kind):
+    if kind not in KINDS or not guid or len(guid) > 300 or not guid.isascii() or not guid.isprintable():
+        return []
+    return [m for key in _owners(kind) for m in _section_rows(key, type=KINDS[kind], guid=guid) if m.get("guid") == guid]
+
+
+_OLD_ID = re.compile(r"com\.plexapp\.agents\.(imdb|themoviedb|thetvdb)://([^/?]+)")
+_PROVIDER = {"imdb": "imdb", "themoviedb": "tmdb", "thetvdb": "tvdb"}
+
+
+def _says(old_guid, m):
+    """Is m the title an older agent's ID names? True or False by the ID
+    both know (IMDb, TMDB, TVDB), None when there's none to compare."""
+    hit = _OLD_ID.match(old_guid)
+    if not hit:
+        return None
+    if m.get("guid", "").startswith(hit.group(0)):
+        return True
+    theirs = {g.get("id", "").split("://")[-1] for g in m.get("Guid") or [] if g.get("id", "").startswith(_PROVIDER[hit.group(1)] + "://")}
+    return hit.group(2) in theirs if theirs else None
+
+
+def copies_by_name(row, shows=None):
+    """shows: a dict kept between the calls for one page, so a show's
+    episodes are read once for all its plays."""
+    guid, kind = _s(row.get("guid")), row.get("media_type")
+    if guid.startswith("plex://"):         # this library's own kind of ID: another one is another title
+        return []
+    same = lambda a, b: _s(a).strip().casefold() == _s(b).strip().casefold()
+    if kind == "movie" and row.get("title") and row.get("year"):
+        found = [m for key in _owners(kind) for m in _section_rows(key, type=1, title=row["title"], includeGuids=1)
+                 if same(m.get("title"), row["title"]) and _s(m.get("year")) == _s(row["year"]) and _says(guid, m) is not False]
+        found = [m for m in found if _says(guid, m)] or found
+        return found if len({m.get("guid") for m in found}) == 1 else []
+    if kind == "episode" and row.get("grandparent_title") and _s(row.get("media_index")) and _s(row.get("parent_media_index")):
+        shows = {} if shows is None else shows
+        name = _s(row["grandparent_title"]).strip().casefold()
+        if name not in shows:
+            shows[name] = [(s, [{"librarySectionID": s["librarySectionID"], **m} for m in
+                                query(f"/library/metadata/{int(s['ratingKey'])}/allLeaves", LOOKUP_S).get("MediaContainer", {}).get("Metadata") or []])
+                           for key in _owners(kind) for s in _section_rows(key, type=2, title=row["grandparent_title"], includeGuids=1)
+                           if same(s.get("title"), row["grandparent_title"])]
+        # Shows share names (a remake, two countries' versions): the old ID
+        # has to name this one, or the episode has to have aired that day.
+        aired = _s(row.get("originally_available_at"))
+        found = [(s, m) for s, eps in shows[name] for m in eps
+                 if _s(m.get("parentIndex")) == _s(row["parent_media_index"]) and _s(m.get("index")) == _s(row["media_index"])
+                 and (_says(guid, s) or (_says(guid, s) is None and aired and aired == _s(m.get("originallyAvailableAt"))))]
+        return [m for _s2, m in found] if len({s.get("guid") for s, _m in found}) == 1 else []
+    return []
+
+
+def last_watched(kinds, starts, size, token=OWNER, search=""):
+    """Raises OSError or ValueError. Plex keeps one time per title and
+    account, by the title's own ID, so a replaced file keeps its place."""
+    out, totals = [], {}
+    for kind in kinds:
+        for key in _of_kind(kind, token):
+            start = int(starts.get(key, 0))
+            q = {"type": KINDS[kind], "sort": "lastViewedAt:desc", "X-Plex-Container-Start": start, "X-Plex-Container-Size": size}
+            if search:
+                q["title" if kind == "movie" else "show.title"] = search
+            mc = get(f"/library/sections/{key}/all?" + urllib.parse.urlencode(q), token).get("MediaContainer") or {}
+            rows = mc.get("Metadata") or []
+            seen = [m for m in rows if m.get("lastViewedAt")]       # never watched: sorted last
+            out += [(key, start + i, {"librarySectionID": key, **m}) for i, m in enumerate(seen)]
+            totals[key] = start + len(seen) + (1 if len(seen) == len(rows) == size else 0)      # at least: another page may follow
+    return out, totals
+
+
 # ---------- now playing ----------
 
 LOCAL_OWNER = "1"        # the server's own number for its owner, whatever their plex.tv account ID
@@ -272,6 +381,17 @@ def tv(path, client_id, product, method="GET", token=None, data=None, timeout=15
     body = urllib.parse.urlencode(data).encode() if data else None
     req = urllib.request.Request(PLEX_TV + path, method=method, headers=headers, data=body)
     return json.loads(_fetch(req, timeout)[0])
+
+
+def token_account(timeout=10):
+    """The plex.tv account number PLEX_TOKEN belongs to: the server owner's,
+    when it's set up right. Raises OSError or ValueError."""
+    if not CFG.PLEX_TOKEN:
+        raise ValueError("PLEX_TOKEN is empty")
+    try:
+        return str(int(tv("/api/v2/user", "media-clips", "Media Clips", token=CFG.PLEX_TOKEN, timeout=timeout)["id"]))
+    except (KeyError, TypeError) as e:
+        raise ValueError("plex.tv's answer has no account number") from e
 
 
 def shared_with(machine, timeout=15):

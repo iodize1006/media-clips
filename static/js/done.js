@@ -667,7 +667,7 @@ const Done = (() => {
 
   // A still of the source at t, from the Done route's tail (row, now or lib).
   function stillUrl(me, t) {
-    const [kind, a, b] = (me.back || "").split("/");
+    const [kind, a, b] = (me.back || "").split("?")[0].split("/");      // without ?from=…
     const p = kind === "now" ? {session_key: decodeURIComponent(a)}
       : kind === "lib" ? {library_key: a} : {row_id: a, rating_key: b};
     return `/api/still?${new URLSearchParams({t, ...p})}`;

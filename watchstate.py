@@ -14,7 +14,8 @@ or uploads a token; the tokens stay in this process's memory (never on
 disk, never sent to the page or logged).
 
 Always on: core, not a setting. It fails safe: plex.tv unreachable or
-changed means Tautulli plays decide for that minute, then it retries.
+changed means Tautulli plays (without it: nothing watched) decide for that
+minute, then it retries.
 WATCH_SYNC=0 turns it off, an undocumented escape hatch for debugging.
 Managed (Plex Home) users aren't in shared_servers; they fall back to
 Tautulli plays.

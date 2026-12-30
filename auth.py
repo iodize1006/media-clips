@@ -292,7 +292,7 @@ def poll_pin(pre, ip=None, user_agent=None):
         if not _has_access(token, owner=is_owner_id):
             if is_owner_id:
                 log.warning("auth: %s (%s) is OWNER_PLEX_ID, but plex.tv doesn't list this server as that "
-                            "account's own. Check OWNER_PLEX_ID (Tautulli → Users → the server owner's row → User ID).",
+                            "account's own. Check OWNER_PLEX_ID and PLEX_TOKEN are the server owner's.",
                             name, plex_id)
             else:
                 log.info("auth: %s (%s) has no access to this server", name, plex_id)

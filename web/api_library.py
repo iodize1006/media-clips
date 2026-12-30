@@ -30,12 +30,15 @@ NO_PICTURE = (b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00!\xf9\
 
 def _account_seasons(acct, show_key, seasons):
     """Plex's season list with viewedLeafCount as this account's: the owner's
-    as Plex has it (PLEX_TOKEN is the owner's), anyone else's from their
-    Tautulli plays."""
+    as Plex has it (PLEX_TOKEN is the owner's), anyone else's from their own
+    Plex state or their Tautulli plays, whichever has more."""
     if acct == str(c.OWNER_PLEX_ID):
         return seasons
     watched = LB._tautulli_watched(acct, str(show_key), "grandparent_rating_key").get("seasons", {})
-    return [dict(s, viewedLeafCount=len(watched.get(str(s.get("ratingKey")), ()))) for s in seasons]
+    if WS.enabled():
+        WS.prefetch(acct, [s["ratingKey"] for s in seasons if s.get("ratingKey")])
+    own = lambda s: ((WS.meta(acct, s.get("ratingKey")) if WS.enabled() else None) or {}).get("viewedLeafCount") or 0
+    return [dict(s, viewedLeafCount=max(int(own(s)), len(watched.get(str(s.get("ratingKey")), ())))) for s in seasons]
 
 
 def _furthest(acct, seasons, season, metas):

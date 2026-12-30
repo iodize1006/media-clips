@@ -11,7 +11,7 @@ from servers.errors import TautulliError
 def call(cmd, **params):
     """One Tautulli API command. Raises TautulliError, naming what to check."""
     if not CFG.TAUTULLI_API_KEY or not CFG.TAUTULLI_URL:
-        raise TautulliError("Tautulli isn't set up. TAUTULLI_URL and TAUTULLI_API_KEY are both needed in media-clips.env.",
+        raise TautulliError("Tautulli isn't set up. TAUTULLI_URL and TAUTULLI_API_KEY are both needed in media-clips.env, or neither to do without Tautulli.",
                             "unset", status=503)
     q = urllib.parse.urlencode({"apikey": CFG.TAUTULLI_API_KEY, "cmd": cmd, **params})
     try:

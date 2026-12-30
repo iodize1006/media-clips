@@ -71,6 +71,15 @@ def _owner_name(uid):
     return "root" if uid == 0 else f"UID {uid}"
 
 
+def _whose_token():
+    """Where the owner's ID is found: said outright when plex.tv answers.
+    For the log only."""
+    try:
+        return f"PLEX_TOKEN belongs to account {MS.token_account()}: if that token is the server owner's, that's the number."
+    except (OSError, ValueError):
+        return "With PLEX_TOKEN set to the owner's token, this line gives the number. It couldn't be read from plex.tv this time."
+
+
 def start_problems():
     """What stops the app at start: no owner set (or not a number), /config
     or /share missing or not writable, or /clips mounted but not writable
@@ -82,12 +91,11 @@ def start_problems():
     "can't start" page shows (web/setupmode.py); the text names the fix,
     with the values, and goes to the log only."""
     out = []
-    where = "(open yourself in Tautulli → Users; the number after user_id= in the address), in media-clips.env"
     if not c.OWNER_PLEX_ID:
-        out.append(("owner_unset", f"OWNER_PLEX_ID isn't set. Set it to the server owner's Plex account ID {where}."))
+        out.append(("owner_unset", f"OWNER_PLEX_ID isn't set. Set it to the server owner's Plex account ID in media-clips.env. {_whose_token()}"))
     elif not re.fullmatch(r"\d{1,12}", c.OWNER_PLEX_ID):
-        out.append(("owner_not_number", f"OWNER_PLEX_ID must be a number (the server owner's Plex account ID {where}); "
-                    f"it's {c.OWNER_PLEX_ID!r}."))
+        out.append(("owner_not_number", f"OWNER_PLEX_ID must be a number (the server owner's Plex account ID); "
+                    f"it's {c.OWNER_PLEX_ID!r}. {_whose_token()}"))
     uid, gid = os.getuid(), os.getgid()
     for name, path in (("config", S.CONFIG_DIR), ("share", c.SHARE), ("clips", c.CLIPS)):
         if path == c.CLIPS and not os.path.isdir(path):
@@ -116,6 +124,8 @@ def _tautulli():
     e = c.tautulli_check()      # reachable, key accepted, OWNER_PLEX_ID one of its users
     if e:
         raise e
+    if not MS.tracker():
+        return "not set up: History comes from Plex"
     return f"Tautulli {MS.tracker_version()}"
 
 
