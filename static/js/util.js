@@ -53,6 +53,12 @@ function shortTime(secs) {
   return h ? `${h}:${p(m)}:${p(s)}` : `${m}:${p(s)}`;
 }
 
+// To a tenth, for copying: 14:10.3, 1:02:03.0.
+function exactTime(secs) {
+  const t = Math.max(0, Math.round(secs * 10));
+  return `${shortTime(t / 10 + .001)}.${t % 10}`;
+}
+
 // "Today, 11:42 PM" / "Yesterday, ..." / "Oct 9, 11:42 PM" (year added if not this year).
 function fmtWhen(iso) {
   const d = new Date(iso), now = new Date();
@@ -116,5 +122,5 @@ const Settings = (() => {
 })();
 
 export {
-  api, fmtLeft, fmtWhen, heading, itemParams, itemPath, langName, rowId, Settings, shortTime
+  api, exactTime, fmtLeft, fmtWhen, heading, itemParams, itemPath, langName, rowId, Settings, shortTime
 };

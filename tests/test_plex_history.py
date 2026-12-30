@@ -368,5 +368,111 @@ class Replaced(Base):
         self.assertEqual([p for _t, p, _q in plex.asked if p.endswith("/all")], [])
 
 
+class Marks(Base):
+    """Seen marks and open reports once the file behind them is replaced."""
+    SHOW = {"ratingKey": "40", "type": "show", "title": "Show 40", "guid": "plex://show/s", "sec": "2"}
+
+    def setUp(self):
+        import itemids
+        import reports
+        import seen
+        self.ID, self.RP, self.SN = itemids, reports, seen
+        con = seen._connect()
+        for t in ("seen_marks", "item_ids", "item_moves"):
+            itemids.connect().close()
+            con.execute(f"DELETE FROM {t}")
+        con.commit()
+        con.close()
+        seen.forget_cached()
+        con = self.app.IX.open_index()
+        con.execute("DELETE FROM reports")
+        con.close()
+
+    def mark(self, rk, level, on=True, **kw):
+        r = self.cl.put("/api/seen", json={"rating_key": str(rk), "level": level, "on": on, **kw}, headers={"X-Media-Clips": "1"})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def swap(self, plex, items):
+        """The library after an upgrade; nothing remembered from before."""
+        plex.views["own"] = items
+        self.app.PX._md_cache.clear()
+
+    def test_a_mark_covers_the_new_copy_at_once_and_moves(self):
+        from web import replaced as RL
+        new = movie(10, guid="plex://movie/a")
+        plex = self.serve({"own": [movie(9, guid="plex://movie/a"), movie(8)]})
+        self.mark(9, "movie")
+        self.swap(plex, [new, movie(8)])
+        self.assertEqual(self.SN.marks(OWNER).how(new), "item")
+        self.assertIsNone(self.SN.marks(OWNER).how(movie(8)))
+        self.assertTrue(self.cl.get("/api/seen/state", params={"rating_key": "10"}).json()["item"])
+        self.assertEqual([m["rating_key"] for m in self.cl.get("/api/seen").json()["marks"]], ["10"])
+        self.assertEqual(self.SN.keys(), {"10"})
+        self.assertEqual(RL.follow(), 0)
+
+    def test_unmarking_the_new_copy_before_it_moved(self):
+        new = movie(10, guid="plex://movie/a")
+        plex = self.serve({"own": [movie(9, guid="plex://movie/a")]})
+        self.mark(9, "movie")
+        self.swap(plex, [new])
+        self.assertFalse(self.mark(10, "movie", on=False, item_key="10")["seen"]["item"])
+        self.assertIsNone(self.SN.marks(OWNER).how(new))
+        self.assertEqual(self.SN.keys(), set())
+
+    def test_a_whole_show_added_again(self):
+        old = {**self.SHOW, "ratingKey": "39"}
+        plex = self.serve({"own": [old]})
+        self.mark(39, "through", season=1, index=3)
+        self.swap(plex, [self.SHOW])
+        ep = lambda n: {**episode(60 + n, e=n), "grandparentGuid": "plex://show/s"}
+        self.assertEqual([self.SN.marks(OWNER).how(ep(n)) for n in (3, 4)], ["through", None])
+        plex.shows = [self.SHOW]
+        self.assertEqual([(m["rating_key"], m["level"]) for m in self.cl.get("/api/seen").json()["marks"]], [("40", "through")])
+
+    def test_marks_from_before_get_their_id_while_the_item_is_there(self):
+        from web import replaced as RL
+        plex = self.serve({"own": [movie(9, guid="plex://movie/a")]})
+        self.SN.set_mark(FRIEND, "9", "movie")            # as an older version stored it
+        self.assertEqual(RL.follow(), 0)
+        self.swap(plex, [movie(10, guid="plex://movie/a")])
+        self.assertEqual(self.SN.marks(FRIEND).how(movie(10, guid="plex://movie/a")), "item")
+        self.assertEqual(RL.follow(), 1)
+
+    def test_ids_that_arent_the_titles_cover_nothing(self):
+        plex = self.serve({"own": [movie(9, guid="local://9")]})
+        self.mark(9, "movie")
+        self.swap(plex, [movie(10, guid="local://9")])
+        self.assertIsNone(self.SN.marks(OWNER).how(movie(10, guid="local://9")))
+        self.assertIsNone(self.SN.marks(OWNER).how({"ratingKey": "11", "type": "movie"}))
+
+    def test_an_outage_moves_nothing(self):
+        from web import replaced as RL
+        plex = self.serve({"own": [movie(9, guid="plex://movie/a")]})
+        self.mark(9, "movie")
+        plex.down = True
+        self.app.PX._md_cache.clear()
+        self.assertEqual(RL.follow_quietly(), 0)
+        with self.assertRaises(Exception):
+            RL.follow()
+        plex.down, plex.answer = False, lambda *a: None           # a proxy's 404 for everything
+        self.assertEqual(RL.follow_quietly(), 0)
+        self.assertEqual(self.SN.keys(), {"9"})
+
+    def test_a_report_moves_and_drops_the_old_files_track(self):
+        file = lambda p: [{"Part": [{"file": p}]}]
+        plex = self.serve({"own": [movie(9, guid="plex://movie/a", Media=file("/m/old.mkv"))]})
+        r = self.cl.post("/api/index/report", json={"rating_key": "9", "stream_id": "3", "reason": "wrong_film", "at_ms": 5000},
+                         headers={"X-Media-Clips": "1"})
+        self.assertEqual(r.status_code, 200, r.text)
+        rows = lambda: self.cl.get("/api/admin/index/reports").json()["rows"]
+        self.assertEqual([(x["rating_key"], x["stream_id"], x["replaced"]) for x in rows()], [("9", "3", False)])
+        self.swap(plex, [movie(10, guid="plex://movie/a", Media=file("/m/new.mkv"))])
+        (x,) = rows()
+        self.assertEqual((x["rating_key"], x["file"], x["stream_id"], x["replaced"], x["at_ms"]), ("10", "new.mkv", None, True, 5000))
+        (x,) = rows()
+        self.assertTrue(x["replaced"])
+
+
 if __name__ == "__main__":
     unittest.main()

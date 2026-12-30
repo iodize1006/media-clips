@@ -206,8 +206,8 @@ def selected_tracks(item_id, token):
 
 # ---------- a title's items ----------
 
-KINDS = {"movie": 1, "episode": 4}
-SECTIONS = {"movie": "movie", "episode": "show"}      # which libraries hold them
+KINDS = {"movie": 1, "show": 2, "season": 3, "episode": 4}
+SECTIONS = {"movie": "movie", "show": "show", "season": "show", "episode": "show"}      # which libraries hold them
 
 
 LOOKUP_S = 4              # one look for a title's copies: History waits on it

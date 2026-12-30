@@ -6,6 +6,7 @@ from fastapi.responses import Response
 from PIL import Image, ImageFilter
 from pydantic import BaseModel, Field
 import clipper as c
+import itemids as ID
 import servers as MS
 import spoilers as SP
 import libaccess as LA
@@ -19,6 +20,7 @@ from web import library as LB
 from web import indexwork as IW
 from web import readopen as RO
 from web import api_play as APL
+from web import replaced as RL
 
 
 router = APIRouter()
@@ -120,11 +122,14 @@ def _seen_view(acct, show_key=None, season_key=None, item_key=None):
     """What's marked around one item, for the Mark as seen sheet: the show,
     this season, Seen up to here (the show's one moving point), the item."""
     mk = SN.marks(acct)
-    th = mk.through.get(str(show_key)) if show_key else None
-    return {"show": bool(show_key) and str(show_key) in mk.shows,
-            "season": bool(season_key) and str(season_key) in mk.seasons,
+    keys = [str(k) for k in (show_key, season_key, item_key) if k]
+    metas = PX._metas(keys) if mk.guids and keys else {}
+    guid = lambda k: (metas.get(str(k)) or {}).get("guid")
+    th = mk.through_mark(show_key, guid(show_key)) if show_key else None
+    return {"show": bool(show_key) and bool(mk.show_mark(show_key, guid(show_key))),
+            "season": bool(season_key) and bool(mk.season_mark(season_key, guid(season_key))),
             "through": {"season": th[0], "index": th[1]} if th else None,
-            "item": bool(item_key) and str(item_key) in mk.items}
+            "item": bool(item_key) and bool(mk.item_mark(item_key, guid(item_key)))}
 
 
 @router.get("/api/seen/state")
@@ -141,6 +146,9 @@ def seen_list(acct: str = Depends(AC.account)):
     mk = SN.marks(acct)
     keys = set(mk.shows) | set(mk.seasons) | set(mk.items) | set(mk.through)
     metas = PX._metas(sorted(keys)) if keys else {}
+    gone = keys - set(metas)
+    if gone and RL.follow_quietly(gone):
+        return seen_list(acct)
     out = []
 
     def add(level, rk, **kw):
@@ -188,7 +196,10 @@ def seen_mark(req: SeenMark, acct: str = Depends(AC.account)):
     """Mark as seen / unmark (seen.py). Answers the Show screen's toggles
     when show_key is given. Only touches this account's marks."""
     try:
-        SN.set_mark(acct, req.rating_key, req.level, req.on, req.season, req.index)
+        m = PX._metas([req.rating_key]).get(req.rating_key)
+        if m and req.on:
+            ID.remember([m])           # so the mark outlives this item number
+        SN.set_mark(acct, req.rating_key, req.level, req.on, req.season, req.index, guid=(m or {}).get("guid"))
     except SN.SeenError as e:
         raise c.ClipError(str(e)) from e
     return {"ok": True, "seen": _seen_view(acct, req.show_key, req.season_key, req.item_key)

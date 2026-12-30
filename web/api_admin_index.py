@@ -10,6 +10,7 @@ import clipper as c
 import index_db as IX
 import indexer as X
 import ingest as IG
+import itemids as ID
 import listen as LS
 import worker as WK
 import settings as S
@@ -23,6 +24,7 @@ from web import plex as PX
 from web import titles as TT
 from web import indexwork as IW
 from web import readopen as RO
+from web import replaced as RL
 
 
 router = APIRouter()
@@ -396,6 +398,7 @@ def index_report(req: DialogueReport, acct: str = Depends(AC.account)):
         path = None
     if path:
         path = os.path.realpath(path)           # files.path and the skips are keyed by the real path
+    ID.remember([m])                            # so the report outlives this item number
     con = IX.open_index()
     try:
         rid = RP.add(con, req.rating_key, req.reason, acct, path=path, stream_id=req.stream_id,
@@ -413,8 +416,18 @@ class ReportAction(BaseModel):
     action: str = Field(max_length=16)
 
 
+def _report_keys():
+    con = IX.open_index()
+    try:
+        return RP.open_keys(con)
+    finally:
+        con.close()
+
+
 @router.get("/api/admin/index/reports")
 def admin_index_reports(state: str = "open"):
+    if state == "open":
+        RL.follow_quietly(_report_keys())
     con = IX.open_index()
     try:
         rows = RP.rows(con, state)
@@ -422,7 +435,9 @@ def admin_index_reports(state: str = "open"):
     finally:
         con.close()
     names = AU.usernames({r["account"] for r in rows if r["account"]})
+    moves = ID.moves({r["rating_key"] for r in rows})
     for r in rows:
+        r["replaced"] = moves.get(r["rating_key"], 0) > r["created_at"]        # reported about the file before this one
         r["reporter"] = names.get(r["account"]) or r["account"]
         r["file"] = os.path.basename(r.pop("path") or "") or None
     return {"open": n_open, "rows": rows}

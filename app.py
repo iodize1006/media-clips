@@ -74,6 +74,7 @@ import vocab as VOC
 from web import common as CM
 from web import setupmode as SM
 from web import access as AC
+from web import replaced as RL
 from web import plex as PX   # noqa: F401
 from web import titles as TT
 from web import variant as VR
@@ -134,6 +135,7 @@ async def lifespan(app):
     threading.Thread(target=JB._jobs.run, name="encoder", daemon=True).start()
     threading.Thread(target=JB._sweeper, name="sweeper", daemon=True).start()
     threading.Thread(target=AC._access_rechecker, name="access-recheck", daemon=True).start()
+    threading.Thread(target=RL.follower, name="replaced-files", daemon=True).start()
     yield
     # Stopping on purpose (a deploy, a restart): a read in progress isn't a crash.
     try:

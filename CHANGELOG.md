@@ -7,6 +7,8 @@ What changed in each release, for people running Media Clips.
 - **Tautulli is optional.** Leave out `TAUTULLI_URL` and `TAUTULLI_API_KEY` and History comes from Plex: one row per title at its latest viewing. Titles stopped within the first ten minutes or so can be missing there. With Tautulli set up nothing needs changing.
 - History: a play whose file was since replaced or upgraded shows and opens the copy in the library now, instead of "file removed".
 - History: plays of the same title within two weeks are one row. A later rewatch keeps its own.
+- Seen marks and open reports stay with a title when its file is replaced. A report then says the file was replaced since.
+- Done screen: a Times row with the clip's exact place in the title, to copy.
 - Posters, Now playing and title details come straight from Plex, so they keep working while Tautulli is down.
 - Users other than the server owner get their own stop point and their own chosen tracks when opening a title from the library.
 - With `OWNER_PLEX_ID` missing, the container's log names the number to use.

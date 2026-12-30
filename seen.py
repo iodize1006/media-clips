@@ -11,13 +11,16 @@ don't matter" marks.
 Seen counts as watched in the spoiler rules (web/library.py's _watch).
 Stored in Media Clips' own database (/config/media-clips.db, table
 seen_marks), per account; never written to Plex, so Continue Watching and
-Plex's watch state are untouched. A lost mark (an item re-matched in Plex
-gets a new rating key) only re-hides, which is the safe direction.
+Plex's watch state are untouched. A mark also covers its title under another
+item number, by the title's own ID (itemids.py): a replaced file, or the same
+film in a second library. A lost mark only re-hides, which is the safe
+direction.
 """
 import sqlite3
 import threading
 import time
 
+import itemids as ID
 import settings as S
 
 LEVELS = ("show", "season", "episode", "movie", "through")
@@ -33,9 +36,13 @@ class SeenError(ValueError):
 
 
 class Marks:
-    def __init__(self, rows=()):
+    def __init__(self, rows=(), ids=None):
+        """ids: {rating key: the title's own ID}, for the ones known."""
         self.items, self.seasons, self.shows, self.through = set(), set(), set(), {}
+        self.guids = {}              # (level, title ID) -> the rating key marked
         for rk, level, season, idx in rows:
+            if (ids or {}).get(rk):
+                self.guids[("item" if level in ("episode", "movie") else level, ids[rk])] = rk
             if level in ("episode", "movie"):
                 self.items.add(rk)
             elif level == "season":
@@ -45,23 +52,38 @@ class Marks:
             elif level == "through":
                 self.through[rk] = (season or 0, idx or 0)
 
+    def _at(self, level, held, rk, guid):
+        """The rating key marked at this level for an item: its own, or the
+        one its title was marked under. None: not marked."""
+        rk = str(rk or "")
+        return rk if rk and rk in held else self.guids.get((level, guid)) if ID.lasting(guid) else None
+
+    def show_mark(self, rk, guid=None): return self._at("show", self.shows, rk, guid)
+    def season_mark(self, rk, guid=None): return self._at("season", self.seasons, rk, guid)
+    def item_mark(self, rk, guid=None): return self._at("item", self.items, rk, guid)
+
+    def through_mark(self, rk, guid=None):
+        """(season, episode) seen up to in this show, or None."""
+        return self.through.get(self._at("through", self.through, rk, guid))
+
     def how(self, m):
         """Which mark covers a Plex item: "item", "season", "show",
         "through" or None. m: a Plex metadata dict (ratingKey,
         parentRatingKey, grandparentRatingKey, parentIndex, index, type)."""
-        rk = str(m.get("ratingKey") or "")
-        if rk in self.items:
+        rk, guid = m.get("ratingKey"), m.get("guid")
+        if self.item_mark(rk, guid):
             return "item"
-        if rk in self.shows:
+        if self.show_mark(rk, guid):
             return "show"
         episode = m.get("type") == "episode"
-        if episode and str(m.get("parentRatingKey") or "") in self.seasons:
+        if episode and self.season_mark(m.get("parentRatingKey"), m.get("parentGuid")):
             return "season"
-        gp = str(m.get("grandparentRatingKey") or "")
-        if gp and gp in self.shows:
+        gp, gguid = m.get("grandparentRatingKey"), m.get("grandparentGuid")
+        if self.show_mark(gp, gguid):
             return "show"
-        if episode and gp in self.through:
-            s, i = self.through[gp]
+        th = self.through_mark(gp, gguid) if episode else None
+        if th:
+            s, i = th
             si = (int(m.get("parentIndex") or 0), int(m.get("index") or 0))
             if si[0] > 0 and si <= (s, i):
                 return "through"
@@ -107,9 +129,10 @@ def marks(acct):
                                (acct,)).fetchall()
         finally:
             con.close()
+        ids = {k: v["guid"] for k, v in ID.known({r[0] for r in rows}).items()} if rows else {}
     except sqlite3.Error:
         return Marks()             # no database: nothing marked (stricter); not cached, so it recovers
-    m = Marks(rows)
+    m = Marks(rows, ids)
     with _lock:
         if len(_cache) > 200:
             _cache.clear()
@@ -121,7 +144,33 @@ def covers(acct, meta):
     return marks(acct).covers(meta)
 
 
-def set_mark(acct, rating_key, level, on=True, season=None, index=None):
+def forget_cached():
+    with _lock:
+        _cache.clear()
+
+
+def keys():
+    """Every item number marked, by anyone."""
+    con = _connect()
+    try:
+        return {r[0] for r in con.execute("SELECT DISTINCT rating_key FROM seen_marks")}
+    finally:
+        con.close()
+
+
+def rekey(old, new):
+    """Everyone's marks on an item that was replaced, onto the copy there now."""
+    con = _connect()
+    try:
+        con.execute("UPDATE OR REPLACE seen_marks SET rating_key = ? WHERE rating_key = ?", (str(new), str(old)))
+        con.commit()
+    finally:
+        con.close()
+    forget_cached()
+
+
+def set_mark(acct, rating_key, level, on=True, season=None, index=None, guid=None):
+    """guid: the item's title ID, so unmarking also finds a mark made under another number."""
     acct, rating_key = str(acct), str(rating_key)
     if level not in LEVELS:
         raise SeenError("unknown level")
@@ -138,8 +187,11 @@ def set_mark(acct, rating_key, level, on=True, season=None, index=None):
             con.execute("INSERT OR REPLACE INTO seen_marks (account, rating_key, level, season, idx, created)"
                         " VALUES (?,?,?,?,?,?)", (acct, rating_key, level, season, index, time.time()))
         else:
-            con.execute("DELETE FROM seen_marks WHERE account = ? AND rating_key = ? AND level = ?",
-                        (acct, rating_key, level))
+            m = marks(acct)
+            other = {"show": m.show_mark, "season": m.season_mark, "episode": m.item_mark, "movie": m.item_mark,
+                     "through": lambda rk, g: m._at("through", m.through, rk, g)}[level]("", guid)
+            for rk in {rating_key, other} - {None}:
+                con.execute("DELETE FROM seen_marks WHERE account = ? AND rating_key = ? AND level = ?", (acct, rk, level))
         con.commit()
     finally:
         con.close()

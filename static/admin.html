@@ -1246,6 +1246,7 @@ function reportRows() {
     <div class="n">${esc(r.reason_label)}${r.at_ms != null ? ` · at ${mmssMs(r.at_ms)}` : ""} · ${esc(r.reporter || "?")} · ${ago(r.created_at)}</div>
     ${r.note ? `<div class="n">“${esc(r.note)}”</div>` : ""}
     <div class="n">${esc(r.file || "")}${r.stream_id ? ` · track ${esc(r.stream_id)}` : ""}${r.language ? ` · ${esc(r.language)}` : ""}</div>
+    ${r.replaced ? `<div class="n">File replaced since the report</div>` : ""}
     ${r.marked ? `<div class="n">Marked as ${esc(r.marked)} for this file</div>` : ""}
     <div class="btns">${repActs(r)}</div></div>`).join("");
 }

@@ -149,6 +149,19 @@ def resolve(con, report_id, action):
     return rep
 
 
+def open_keys(con):
+    """Item numbers with an open report."""
+    return {r[0] for r in con.execute("SELECT DISTINCT rating_key FROM reports WHERE state = 'open'")}
+
+
+def rekey(con, old, new, path):
+    """Open reports on an item whose file was replaced, onto the copy there
+    now. The track they named was the old file's, so it's dropped: Skip and
+    Mark aren't offered, Read again reads the new file."""
+    con.execute("UPDATE reports SET rating_key = ?, path = ?, stream_id = NULL WHERE state = 'open' AND rating_key = ?",
+                (str(new), path, str(old)))
+
+
 def unskip(con, path, stream_id):
     """Use a skipped track again."""
     return con.execute("DELETE FROM track_skips WHERE path = ? AND stream_id = ?", (path, stream_id)).rowcount
