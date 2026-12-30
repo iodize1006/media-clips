@@ -34,6 +34,12 @@ def poster(item_id, width, height):
     return plex.poster(item_id, width, height)
 
 
+def thumb_spacing(part_id):
+    """Seconds between a file's preview thumbnails; None when it has none.
+    Raises OSError when the server doesn't answer."""
+    return plex.thumb_spacing(part_id)
+
+
 def preview_thumb(part_id, ms):
     return plex.preview_thumb(part_id, ms)
 

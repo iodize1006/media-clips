@@ -215,7 +215,7 @@ function snapTargets(which, whole = false, any = false) {
 
 // ----- snap on release -----
 // Where live snapping can't work (Refine zoomed out, where 12 px is
-// seconds; Find's frames, 5 s apart), an edge let go goes to the nearest
+// seconds; Find's frames, 2 to 10 s apart), an edge let go goes to the nearest
 // cut or line edge within REL_T. A tie leans to the safe side: End to the
 // point that keeps the next shot or line out (the earlier one), Start to
 // the one that keeps the previous out (the later one). Nothing that near
@@ -225,7 +225,7 @@ function snapTargets(which, whole = false, any = false) {
 // cut wins.
 // Refine: only after a rough move (the edge went over REL_MOVE in the
 // drag), and only within REL_T_REFINE; a small adjustment lands where it's
-// let go. Find's frames keep REL_T (5 s apart, the release snap is their
+// let go. Find's frames keep REL_T (seconds apart, the release snap is their
 // precision).
 // Any release on Refine's bar with the magnet on: within REL_NEAR of a cut,
 // the edge lands on it, whatever the move's size (an edge let go a frame or

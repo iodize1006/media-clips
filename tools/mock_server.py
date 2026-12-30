@@ -181,6 +181,7 @@ def main():
                 ("2", 0, {**F.meta(506), "lastViewedAt": now - 3600, "duration": dur * 1000})]
         return ([r for r in rows if r[2]["type"] in kinds and r[1] >= starts.get(r[0], 0)], {"1": 1, "2": 1})
     MS.last_watched = last_watched
+    MS.thumb_spacing = lambda part_id: 2.0
     MS.sessions = lambda owner_id: [session]
 
     # The opened item carries the play's own title and label, so the

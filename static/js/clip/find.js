@@ -549,6 +549,7 @@ function dpanelHtml() {
       <div class="dbody" id="dbody">
       <div class="dfloat" id="dfloat">
         <button class="dvoices" id="dvoices" type="button" hidden></button>
+        <div class="dstep" id="dstep" role="group" aria-label="Time between frames" hidden></div>
         <div class="dsearch dbubble" id="dsearchRow" hidden>
           <svg class="dq-ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
           <input id="dq" class="search" type="search" readonly autocomplete="off" spellcheck="false"
@@ -765,8 +766,12 @@ const DSheet = (() => {
 })();
 
 // ----- Frames -----
-const FR_STEP = 5, FR_LOADS = 6;
-// 0, 5, 10 … up to the last whole second before the end.
+// Seconds between the frames shown (the switch at the grid's top left,
+// frames.js → fStep). Every title opens at FR_OPEN.
+const FR_OPEN = 10, FR_LOADS = 6;
+let FR_STEP = FR_OPEN;
+const setFrStep = s => { FR_STEP = s; };
+// 0, 10, 20 … up to the last whole second before the end.
 const frameTimes = dur => { const out = []; for (let t = 0; t <= Math.max(0, Math.ceil(dur) - 1); t += FR_STEP) out.push(t); return out; };
 
 // Find's view switcher: one button at the card's bottom left showing the
@@ -945,8 +950,8 @@ function bindFrames() {
 export {
   allMatches, altHtml, ARC, BAR, bindFrames, CUT_TOL, cutAfter, cutBefore, cutByEnd, cutByStart,
   dAvailChanged, dlgData, dlgMode, dlgOffers, dlgStrip, dlgTrack, dpanelHtml, DSheet, edgeCuts,
-  emptyTrack, findOk, fmt1, fmtDur, fmtLen, fmtT, FR_LOADS, FR_STEP, framesSync, frameTimes, gapS,
+  emptyTrack, findOk, fmt1, fmtDur, fmtLen, fmtT, FR_LOADS, FR_OPEN, FR_STEP, framesSync, frameTimes, gapS,
   imgReadInit, inClip, INSET, isClean, langNorm, langOk, linesOf, ocrRead,
-  otherHits, otherVersions, padLater, padSwap, r10, r3, endWithin, startWithin, RAD, segHtml, splitTracks, subAction, textLang,
+  otherHits, otherVersions, padLater, padSwap, r10, r3, setFrStep, endWithin, startWithin, RAD, segHtml, splitTracks, subAction, textLang,
   textTracks, trackInfo, unavailHtml, unavailSync, wantLang
 };

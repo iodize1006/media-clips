@@ -109,6 +109,15 @@ def _meta(p, back, owner):
     }
 
 
+def _text_row(m):
+    """The Done screen's Text line: the attribution line with the clip's
+    whole stretch at its end (Title · S1 E6 · 14:02–14:20), where that line
+    ends in the clip's start."""
+    text = m.get("share_text") or m.get("attrib_text") or m["title"]
+    a, b = c.short_time(int(m["start"])), c.short_time(int(m["end"]))        # whole seconds, as the line has them
+    return f"{text}–{b}" if a != b and text.endswith(f" {a}") else text
+
+
 def _res_label(item, p):
     """'720p' for the picture this export makes: named by the 16:9 box it
     fills (a 1920x804 scope film is 1080p), else its own height."""
@@ -301,7 +310,7 @@ class Jobs:
                 "attrib": m.get("attrib"),
                 "attrib_text": m.get("attrib_text"),
                 # Older records have no share_text: the drawn line or the title.
-                "share_text": m.get("share_text") or m.get("attrib_text") or m["title"],
+                "share_text": _text_row(m),
                 "res": m.get("res"),
                 "limits": [{"bytes": b, "name": n} for b, n in SM.LIMITS],
                 # Make smaller (share MP4s over SM.OFFER_FROM only).

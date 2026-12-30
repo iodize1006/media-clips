@@ -565,6 +565,18 @@ def thumb(part_id: int, seconds: int = Path(ge=0), acct: str = Depends(AC.accoun
     return _thumb_bytes(part_id, seconds)
 
 
+@router.get("/api/thumbs/{part_id}")
+def thumb_spacing(part_id: int, acct: str = Depends(AC.account)):
+    """How far apart the file's preview thumbnails are, so the frames view
+    never offers a step there are no thumbnails for. spacing null: unknown."""
+    if not AC.may_see(acct, "part", part_id):
+        return Response(status_code=404)
+    try:
+        return {"spacing": MS.thumb_spacing(part_id)}
+    except (OSError, ValueError):
+        return {"spacing": None}
+
+
 def _thumb_bytes(part_id, seconds):
     try:
         body, ctype = MS.preview_thumb(part_id, seconds * 1000)

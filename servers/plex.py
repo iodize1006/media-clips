@@ -2,6 +2,7 @@
 import http.client
 import json
 import re
+import struct
 import threading
 import time
 import urllib.error
@@ -202,6 +203,34 @@ def selected_tracks(item_id, token):
     rows = (get(f"/library/metadata/{int(item_id)}", token).get("MediaContainer") or {}).get("Metadata") or []
     return {_s(s.get("id")) for m in rows for media in m.get("Media") or [] for p in media.get("Part") or []
             for s in p.get("Stream") or [] if _flag(s.get("selected"))}
+
+
+THUMB_HEAD, THUMB_LOOK = 64, 64      # the file's header, and how many entries of its index are read
+
+
+def thumb_spacing(part_id, timeout=5):
+    """Seconds between a file's preview thumbnails, None when it has none.
+    They're one file on the server: a 64-byte header, then an index of
+    (time, place) pairs, 8 bytes each. Only the start of it is read. The
+    header's own number is the index's unit, not the spacing."""
+    n = THUMB_HEAD + 8 * THUMB_LOOK
+    req = urllib.request.Request(f"{CFG.PLEX_URL}/library/parts/{int(part_id)}/indexes/sd",
+                                 headers={"X-Plex-Token": CFG.PLEX_TOKEN, "Range": f"bytes=0-{n - 1}"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            b = r.read(n)                      # no more, even from a server that sends the whole file
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+    except http.client.HTTPException as e:
+        raise ConnectionError(f"the reply was cut short ({type(e).__name__})") from e
+    if b[:8] != b"\x89BIF\r\n\x1a\n" or len(b) < THUMB_HEAD + 16:
+        return None
+    count, unit = struct.unpack("<II", b[12:20])
+    at = [t for t, _place in struct.iter_unpack("<II", b[THUMB_HEAD:THUMB_HEAD + (len(b) - THUMB_HEAD) // 8 * 8])][:count]
+    gaps = sorted(y - x for x, y in zip(at, at[1:]) if y > x)
+    return gaps[len(gaps) // 2] * (unit or 1000) / 1000 if gaps else None
 
 
 # ---------- a title's items ----------

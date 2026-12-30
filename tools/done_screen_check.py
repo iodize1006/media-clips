@@ -12,7 +12,7 @@ server.
     disabled; a pick posts {target} and opens the new job's Done screen.
  4. Rename: the File row's pencil, a typed name (cleaned), Enter: Download's
     href carries &name= and its download attribute the new name.
- 5. Copy: the clipboard gets the share line, or the times; the button reads Copied.
+ 5. Copy: the clipboard gets the share line; the button reads Copied.
  6. Preparing: the Start still sits where the player will be; the bar is on
     Share's line (within 8 px of the button's middle once done).
  7. No Share (a desktop browser): Download is the primary button, alone on top.
@@ -37,7 +37,7 @@ def job(jid="ab12", **kw):
     j = {"id": jid, "state": "done", "dest": "share", "title": "The Long Quiet", "start": 62.0, "end": 84.0,
          "range": "1:02–1:24", "height": 720, "res": "720p", "filename": "The Long Quiet (2019) - 1m02s.mp4",
          "size": 2_800_000, "limits": LIMITS, "smaller": [], "expires": time.time() + 4.5 * 3600, "ttl_hours": 24,
-         "file_url": f"/api/jobs/{jid}/file", "format": "mp4", "share_text": "The Long Quiet (2019) · 1:02",
+         "file_url": f"/api/jobs/{jid}/file", "format": "mp4", "share_text": "The Long Quiet (2019) · 1:02–1:24",
          "kept_job": None, "back": "lib/700", "folder": None, "progress": 1.0, "position": 0, "error": None}
     j.update(kw)
     return j
@@ -116,7 +116,7 @@ def main():
         check(pg.locator(".dmain #shareBtn").count() == 1, "Share is the main button")
         check(pg.locator(".dnote").count() == 0, "no size note at 2.8 MB")
         check(pg.locator("#smallBtn").count() == 0, "no Make smaller under 20 MB")
-        check(pg.locator(".dtext").first.inner_text() == "The Long Quiet (2019) · 1:02", "Text row reads the share line")
+        check(pg.locator(".dtext").inner_text() == "The Long Quiet (2019) · 1:02–1:24", "Text row reads the share line")
         check(pg.locator(".dlower #dlBtn").count() == 1 and pg.locator(".dlower #keepBtn").count() == 1,
               "Download beside Keep in vault")
         check("Deleted in 4 h" in pg.locator("#dhExp").inner_text(), "header: Deleted in 4 h")
@@ -128,12 +128,7 @@ def main():
         pg.click("#copyBtn")
         pg.wait_for_timeout(200)
         check("Copied" in pg.locator("#copyBtn").inner_text(), "Copy reads Copied")
-        check(pg.evaluate("navigator.clipboard.readText()") == "The Long Quiet (2019) · 1:02", "clipboard holds the line")
-
-        check(pg.locator("#timesBtn").locator("xpath=..").locator(".dv").inner_text() == "1:02.0–1:24.0", "Times row")
-        pg.click("#timesBtn")
-        pg.wait_for_timeout(200)
-        check(pg.evaluate("navigator.clipboard.readText()") == "1:02.0–1:24.0", "clipboard holds the times")
+        check(pg.evaluate("navigator.clipboard.readText()") == "The Long Quiet (2019) · 1:02–1:24", "clipboard holds the line")
 
         # 4. Rename
         pg.click("#renameBtn")

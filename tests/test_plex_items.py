@@ -224,5 +224,37 @@ class SharedList(Base):
                 self.shared(bad)
 
 
+class ThumbSpacing(unittest.TestCase):
+    """How far apart a file's preview thumbnails are, from the start of the file Plex keeps them in."""
+    def ask(self, times, unit=1000, magic=b"\x89BIF\r\n\x1a\n", extra=b"\xff" * 5000):
+        import struct
+        body = magic + struct.pack("<III", 0, len(times), unit) + b"\0" * 44
+        body += b"".join(struct.pack("<II", t, 9000 + i) for i, t in enumerate(times)) + extra
+        read = []
+
+        class Resp:
+            def read(self, n): read.append(n); return body[:n]
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        with mock.patch("urllib.request.urlopen", return_value=Resp()) as op, mock.patch.object(CFG, "PLEX_URL", "http://plex"):
+            got = MS.plex.thumb_spacing(7)
+        self.assertLess(max(read), 1000)                 # never the whole file
+        self.assertIn("bytes=0-", op.call_args[0][0].get_header("Range"))
+        return got
+
+    def test_from_the_times_not_the_unit(self):
+        self.assertEqual(self.ask([i * 2 for i in range(3600)]), 2)
+        self.assertEqual(self.ask([i * 2002 for i in range(3600)], unit=1), 2.002)
+        self.assertEqual(self.ask([i * 10 for i in range(20)], unit=0), 10)
+        self.assertEqual(self.ask([0, 2, 4, 6, 14, 16, 18]), 2)      # a gap in them
+
+    def test_nothing_to_go_by(self):
+        self.assertIsNone(self.ask([0]))
+        self.assertIsNone(self.ask([0, 2, 4], magic=b"<html>\0\0"))
+        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.HTTPError("u", 404, "no", {}, None)), \
+                mock.patch.object(CFG, "PLEX_URL", "http://plex"):
+            self.assertIsNone(MS.plex.thumb_spacing(7))
+
+
 if __name__ == "__main__":
     unittest.main()

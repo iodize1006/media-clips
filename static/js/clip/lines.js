@@ -38,7 +38,7 @@ function bindDialogue() {
   dview = null;                            // per screen (otherwise a form left open on leaving survives into the next)
   dviewNav = {pushed: false, skip: false};
   for (const id of ["dvoices", "dsearchRow", "dsearchBtn", "dfloat", "dbody", "djumpUp", "djumpDown", "dpanel", "dinfoTop", "dinfoRep", "dinfoMain", "dinfoSub", "dinfoBtn", "dinfoPop", "dq", "dqx", "dcount", "dprev", "dnext", "dnone", "dscroll",
-                    "dstate", "dwrap", "dlist", "dbox", "tabS", "tabE", "dframesBtn", "dswitch", "dswIc", "dswWord", "swPop", "dfscroll", "dframes", "dfullBtn", "dplayBtn", "dfsel", "dfghost", "ftabS", "ftabE"]) {
+                    "dstate", "dwrap", "dlist", "dbox", "tabS", "tabE", "dframesBtn", "dswitch", "dswIc", "dswWord", "dstep", "swPop", "dfscroll", "dframes", "dfullBtn", "dplayBtn", "dfsel", "dfghost", "ftabS", "ftabE"]) {
     el[id] = document.getElementById(id);
   }
   el.modeseg.addEventListener("click", e => {

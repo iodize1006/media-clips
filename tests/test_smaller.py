@@ -118,7 +118,14 @@ class Api(unittest.TestCase):
         v = self.app.JB._jobs.view("big")
         self.assertEqual([o["name"] for o in v["smaller"]], ["Discord", "MMS"])
         self.assertEqual([x["name"] for x in v["limits"]], ["MMS", "Discord", "RCS"])
-        self.assertEqual((v["share_text"], v["res"]), ("X · S01E06 · 1:40", "720p"))
+        self.assertEqual((v["share_text"], v["res"]), ("X · S01E06 · 1:40–2:02", "720p"))
+
+    def test_the_text_row_has_the_whole_stretch(self):
+        t = lambda text, a, b: self.app.JB._text_row({"share_text": text, "title": "X", "start": a, "end": b})
+        self.assertEqual(t("X · S1 E6 · 1:40", 100.4, 118.9), "X · S1 E6 · 1:40–1:58")
+        self.assertEqual(t("X · S1 E6 · 1:40", 100.1, 100.6), "X · S1 E6 · 1:40")      # under a second
+        self.assertEqual(t("X · S1 E6", 100.4, 118.9), "X · S1 E6")                    # a line without the time
+        self.assertEqual(t(None, 100.4, 118.9), "X")
 
     def test_done_replaces_the_old_copy_and_takes_its_name(self):
         old = self.file("Show - S01E06 - 1m40s.mp4", 24_600_000)

@@ -5,7 +5,7 @@ import {$app, esc, setAdjusting, SheetStep, sheetSwipe} from "./core.js";
 import {Expand, XP_ICON, xpButtons} from "./expand.js";
 import {Track} from "./usage.js";
 import {Me} from "./account.js";
-import {api, exactTime, fmtLeft, shortTime} from "./util.js";
+import {api, fmtLeft, shortTime} from "./util.js";
 import {DOTS, Motion} from "./shared.js";
 import {loadStill, stillFig} from "./stills.js";
 import {Nav} from "./main.js";
@@ -425,8 +425,6 @@ const Done = (() => {
           (job.smaller || []).length ? `<button class="dact" id="smallBtn" type="button">Make smaller</button>` : ""}</div>
         <div class="dr"><div class="dk">Text</div><div class="dv dtext">${esc(job.share_text || job.title)}</div>
           <button class="dact" id="copyBtn" type="button">${ICO.copy}Copy</button></div>
-        <div class="dr"><div class="dk">Times</div><div class="dv dtext">${esc(timesText(job))}</div>
-          <button class="dact" id="timesBtn" type="button" aria-label="Copy times">${ICO.copy}Copy</button></div>
         <div class="dr" id="fileRow">${fileRowHtml(job)}</div>
       </div>
       <p class="note err" id="smallErr"></p>
@@ -450,7 +448,6 @@ const Done = (() => {
     }
     wireDownload(job);
     wireCopy("copyBtn", job.share_text || job.title);
-    wireCopy("timesBtn", timesText(job));
     wireRename(me, job);
     const sb = document.getElementById("smallBtn");
     if (sb) sb.addEventListener("click", () => openSmaller(me, job));
@@ -472,11 +469,6 @@ const Done = (() => {
   const expText = job => job.expires && job.expires * 1000 <= Date.now() ? "Expired"
     : `Deleted in ${job.expires ? fmtLeft(job.expires) : `${job.ttl_hours} h`}`;
   const expHtml = job => job.dest !== "share" || job.kept_job ? `<span class="kept">In vault</span>` : esc(expText(job));
-  // Where the clip is in the title: S02E05 14:10.3–14:28.0, a movie's without the first part.
-  const timesText = job => {
-    const ep = /^(S\d+E)0*(\d+)/.exec(job.label || "");
-    return `${ep ? `${ep[1]}${ep[2].padStart(2, "0")} ` : ""}${exactTime(job.start)}–${exactTime(job.end)}`;
-  };
   const lenText = job => {
     const t = Math.max(0, (job.end || 0) - (job.start || 0));
     return t < 1 ? `0:00.${Math.min(9, Math.round(t * 10))}` : shortTime(Math.round(t));
