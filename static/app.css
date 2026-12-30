@@ -1689,10 +1689,13 @@ main.mslide { overflow-x: clip; }
 .dpanel:has(.dfloat.open) .djump.up { top: 56px; }   /* under the search field while it spans the row */
 .dpanel.dsopen.playlow .djump.up { top: 104px; }   /* under the search field and the pill */
 .dpanel.imgst .djump.up { top: 80px; }   /* under the image-subtitle status strip, not over it */
-/* Beside the frames' step switch: both keep to the right of it, clear of 🔍. */
-.dpanel.fview:has(.dstep:not([hidden])) .dplay, .dpanel.fview:has(.dstep:not([hidden])) .djump.up { left: auto; right: 54px; transform: none; }
+/* Beside the frames' step switch: to the right of it, clear of 🔍. With
+   ▶ Play clip there, Jump to clip is on its own row under them, centred as
+   the one at the bottom is. */
+.dpanel.fview:has(.dstep:not([hidden])) .dplay,
+.dpanel.fview:has(.dstep:not([hidden])):not(:has(.dplay:not([hidden]))) .djump.up { left: auto; right: 54px; transform: none; }
 .dpanel.fview:has(.dstep:not([hidden])) .dplay:active { transform: scale(.97); }
-@media (max-width: 345px) { .dpanel.fview:has(.dstep:not([hidden])) .dplay { top: 56px; } }   /* no room beside it */
+@media (max-width: 345px) { .dpanel.fview:has(.dstep:not([hidden])) .dplay { top: 56px; } .dpanel.fview:has(.dstep:not([hidden])):has(.dplay:not([hidden])) .djump.up { top: 102px; } }   /* no room beside it */
 @media (max-width: 379px) { .dstep button { min-width: 38px; padding: 0 4px; } .dpanel.fview .dplay { padding: 0 13px 0 10px; font-size: 15px; } }
 .djump.down { bottom: 8px; }
 .djump:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

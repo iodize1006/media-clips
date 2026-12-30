@@ -8,7 +8,7 @@
  2. A switch keeps the time in the middle, and a clip in view stays in view,
     its outline over the right frames.
  3. The first tap takes the frame's stretch at the step showing.
- 4. Nothing on the top row overlaps, with Play clip up, from 320 to 430 px.
+ 4. Nothing on the top row overlaps, with Play clip and Jump to clip up, from 320 to 430 px.
  5. The next title opened is at 10 s again.
  6. A 3-hour film at 2 s: how long a switch takes (printed, on a slowed CPU).
 """
@@ -121,6 +121,20 @@ def main():
             check(f"{w} px: Play clip clear of search", o is True, o)
             if A.shots:
                 q.screenshot(path=os.path.join(A.shots, f"full-{w}.png"))
+            # Jump to clip: centred under the row in full screen, on the row at the right in the card.
+            POS = """() => { const v = i => { const r = document.getElementById(i).getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom}; };
+              const p = document.getElementById('dpanel').getBoundingClientRect(), j = v('djumpUp'), hit = o => o.r > o.l && j.l < o.r && o.l < j.r && j.t < o.b && o.t < j.b;
+              return {shown: j.r > j.l, off: Math.round((j.l + j.r) / 2 - (p.left + p.right) / 2), hits: ['dstep', 'dplayBtn', 'dsearchBtn'].filter(i => hit(v(i)))}; }"""
+            q.evaluate("document.getElementById('dfscroll').scrollTop = 900")
+            q.wait_for_timeout(500)
+            o = q.evaluate(POS)
+            check(f"{w} px, full screen: Jump to clip centred, over nothing", o["shown"] and abs(o["off"]) <= 1 and not o["hits"], o)
+            q.click("#dfullBtn")
+            q.wait_for_timeout(1000)
+            q.evaluate("document.getElementById('dfscroll').scrollTop = 900")
+            q.wait_for_timeout(500)
+            o = q.evaluate(POS)
+            check(f"{w} px, the card: Jump to clip at the right, over nothing", o["shown"] and o["off"] > 10 and not o["hits"], o)
             check(f"{w} px: no page errors", not q.errs, q.errs)
             q.context.close()
 
