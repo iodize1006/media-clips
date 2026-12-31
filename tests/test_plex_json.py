@@ -7,6 +7,7 @@ import unittest
 from unittest import mock
 
 import clipper as c
+from servers import config as CFG  # noqa: E402
 from web import plex as PX
 
 # Other test modules swap web.plex._plex_json for fakes at import and leave
@@ -38,7 +39,7 @@ class PlexJson(unittest.TestCase):
         cls.srv.shutdown()
 
     def setUp(self):
-        for p in (mock.patch.multiple(c, PLEX_URL=f"http://127.0.0.1:{self.srv.server_port}", PLEX_TOKEN="t"),
+        for p in (mock.patch.multiple(CFG, PLEX_URL=f"http://127.0.0.1:{self.srv.server_port}", PLEX_TOKEN="t"),
                   mock.patch.object(PX, "_plex_json", _fresh._plex_json)):
             p.start()
             self.addCleanup(p.stop)
@@ -56,7 +57,7 @@ class PlexJson(unittest.TestCase):
         self.assertEqual(str(cm.exception), "Plex answered HTTP 500 (/broken)")
 
     def test_no_answer(self):
-        with mock.patch.object(c, "PLEX_URL", "http://127.0.0.1:9"):
+        with mock.patch.object(CFG, "PLEX_URL", "http://127.0.0.1:9"):
             with self.assertRaises(c.ClipError) as cm:
                 PX._plex_json("/library/sections")
         self.assertEqual(cm.exception.status, 502)
@@ -66,7 +67,7 @@ class PlexJson(unittest.TestCase):
         with self.assertNoLogs("uvicorn.error", "WARNING"):
             self.assertEqual(PX._md_fetch(["27876"]), {})
         with self.assertLogs("uvicorn.error", "WARNING") as lg:
-            with mock.patch.object(c, "PLEX_URL", "http://127.0.0.1:9"):
+            with mock.patch.object(CFG, "PLEX_URL", "http://127.0.0.1:9"):
                 PX._md_fetch(["123"])
         self.assertIn("search: metadata: Plex unreachable", lg.output[0])
 

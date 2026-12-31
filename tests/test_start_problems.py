@@ -33,6 +33,15 @@ class StartProblems(unittest.TestCase):
             ((_key, p),) = ASY.start_problems()
         self.assertIn("OWNER_PLEX_ID isn't set", p)
 
+    def test_no_owner_names_the_tokens_account(self):
+        import servers as MS
+        with mock.patch.object(c, "OWNER_PLEX_ID", ""), mock.patch.object(MS, "token_account", return_value="4242"):
+            ((_key, p),) = ASY.start_problems()
+        self.assertIn("account 4242", p)
+        with mock.patch.object(c, "OWNER_PLEX_ID", ""), mock.patch.object(MS, "token_account", side_effect=OSError("down")):
+            ((_key, p),) = ASY.start_problems()
+        self.assertIn("couldn't be read", p)
+
     def test_owner_must_be_a_number(self):
         with mock.patch.object(c, "OWNER_PLEX_ID", '"123"'):      # quotes kept by docker run --env-file
             ((_key, p),) = ASY.start_problems()

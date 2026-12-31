@@ -6,15 +6,14 @@ import time
 from fastapi import Request
 import auth as AU
 import clipper as c
+import servers as MS
 from web import common as CM
 
 
 def shared_user_ids():
-    """Who the media server is shared with now: Tautulli get_users, active
-    rows only (Tautulli keeps users it saw before, marked inactive)."""
-    d = c.tautulli("get_users")
-    rows = d if isinstance(d, list) else (d or {}).get("data") or []
-    return [str(u["user_id"]) for u in rows if u.get("user_id") is not None and u.get("is_active", 1) not in (0, "0")]
+    """Everyone with access now: the owner, and who plex.tv says the server
+    is shared with (nobody, once the last person is removed)."""
+    return [str(c.OWNER_PLEX_ID), *MS.shared_with(AU.machine_id())]
 
 
 def access_recheck_once():
@@ -23,7 +22,7 @@ def access_recheck_once():
         if out:
             CM.log.info("auth: signed out %d account(s) no longer shared with: %s", len(out), ", ".join(out))
         return out
-    except Exception as e:     # Tautulli down or an empty list: try again next time, sign nobody out
+    except Exception as e:     # no answer, or not the list: try again next time, sign nobody out
         CM.log.warning("auth: access re-check skipped: %s", e)
         return None
 

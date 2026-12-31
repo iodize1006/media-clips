@@ -20,13 +20,14 @@ os.environ.setdefault("SETTINGS_DB", os.path.join(_tmp, "media-clips.db"))
 os.environ.setdefault("OWNER_PLEX_ID", "111")
 
 import test_auth as TA  # noqa: E402
+import servers as MS  # noqa: E402
 
 H = {"X-Media-Clips": "1"}
 METHODS = ("GET", "POST", "PUT", "DELETE", "PATCH")
 # Signed out, only these may answer with anything but a refusal. A new public
 # route has to be added here on purpose.
 PUBLIC = {"/", "/index.html", "/signed-in.html", "/api/auth/pin", "/api/auth/logout", "/api/auth/me",
-          "/apple-touch-icon1.png"}
+          "/apple-touch-icon1.png", "/manifest.json"}      # the app's name and icons, read before sign-in
 OWNER_ONLY = re.compile(r"^/(admin$|admin\.html$|api/admin/|api/health$)")
 
 
@@ -86,7 +87,7 @@ class EveryRoute(unittest.TestCase):
         self.login(self.c, TA.FRIEND)
         import clipper as c
         seen = 0
-        with mock.patch.object(c, "tautulli", side_effect=c.TautulliError("down", "unreachable")):
+        with mock.patch.object(MS.tautulli, "call", side_effect=c.TautulliError("down", "unreachable")):
             for path in self.routes():
                 if not OWNER_ONLY.match(path):
                     continue

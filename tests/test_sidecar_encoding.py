@@ -8,6 +8,7 @@ import unittest
 from unittest import mock
 
 import clipper as c
+from servers import config as CFG  # noqa: E402
 
 SRT = "1\n00:00:01,000 --> 00:00:03,000\n{}\n\n"
 
@@ -63,7 +64,7 @@ class FetchWritesUtf8(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         dest = os.path.join(d, "ext.srt")
-        with mock.patch.object(c, "PLEX_URL", "http://plex"), mock.patch.object(c, "PLEX_TOKEN", "t"), \
+        with mock.patch.object(CFG, "PLEX_URL", "http://plex"), mock.patch.object(CFG, "PLEX_TOKEN", "t"), \
                 mock.patch("urllib.request.urlopen", lambda req, timeout=0: R(raw)):
             c.fetch_plex_stream(1, dest, lang="eng")
         with open(dest, encoding="utf-8") as f:

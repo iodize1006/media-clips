@@ -12,8 +12,10 @@ import clipper as c
 import encoders as E
 import index_db as IX
 import ingest as IG
+import servers as MS
 import settings as S
 import speeds as V
+import watchstate as WS
 import worker as WK
 import reports as RP
 import limits as LM
@@ -22,6 +24,7 @@ from web import common as CM
 from web import access as AC
 from web import plex as PX
 from web import readopen as RO
+from web import replaced as RL
 from web import jobs as JB
 
 
@@ -31,7 +34,7 @@ router = APIRouter()
 # ---------- history ----------
 
 @router.get("/api/history")
-def history(after: str = Query("", max_length=40),
+def history(after: str = Query("", max_length=2000),
             search: str = "", kind: str = Query("", pattern="^(|movie|episode)$"),
             acct: str = Depends(AC.account)):
     """The account's latest plays of movies and episodes, newest first, 25
@@ -40,8 +43,12 @@ def history(after: str = Query("", max_length=40),
     type per request, so movies and episodes are two streams merged by
     date. after: the cursor from the last page
     ("movies,episodes": rows used from each); next: the next page's
-    cursor, None at the end. kind: one stream only (Movies / Shows)."""
+    cursor, None at the end. kind: one stream only (Movies / Shows).
+    Without Tautulli: _last_watched. "title_key": the title's own ID, so
+    the page can fold a title's plays into one row."""
     kinds = [kind] if kind else ["movie", "episode"]
+    if not MS.tracker():
+        return _last_watched(acct, kinds, after, search.strip())
     try:
         offs = [int(x) for x in after.split(",")] if after else [0] * 2
     except ValueError:
@@ -54,7 +61,7 @@ def history(after: str = Query("", max_length=40),
         base["search"] = search.strip()
     got, totals = {}, {}
     for k in kinds:                              # each stream's next rows, newest first
-        data = c.tautulli("get_history", **base, media_type=k, start=pos[k])
+        data = MS.plays(**base, media_type=k, start=pos[k])
         got[k] = data.get("data") or []
         totals[k] = int(data.get("recordsFiltered") or 0)
     # The newest page across both: a prefix of each stream (each is newest
@@ -67,13 +74,18 @@ def history(after: str = Query("", max_length=40),
         pos[k] += used[k]
     more = any(pos[k] < totals[k] for k in kinds)
     gone = PX._removed({str(r.get("rating_key")) for r in raw if r.get("rating_key")})
+    # A replaced file's plays go to the copy there now (replaced.py).
+    moved = RL.current(acct, [r for r in raw if str(r.get("rating_key")) in gone and r.get("media_type") in CM.CLIP_TYPES])
     rows = []
     for r in raw:
         # In-progress rows have no row_id; anything else Tautulli adds is skipped.
         if r.get("media_type") not in CM.CLIP_TYPES or not r.get("row_id"):
             continue
         when = datetime.fromtimestamp(int(r["date"])).astimezone()   # epoch UTC -> local
+        now = moved.get(str(r["rating_key"]))
         rows.append({
+            "at": int(r["date"]),
+            "title_key": str((now or r).get("guid") or (now["ratingKey"] if now else r["rating_key"])),
             "row_id": r["row_id"],
             "rating_key": r["rating_key"],
             "media_type": r["media_type"],
@@ -81,10 +93,65 @@ def history(after: str = Query("", max_length=40),
             "label": CM._episode_label(r),
             "watched": when.isoformat(timespec="minutes"),
             "percent": r.get("percent_complete"),
-            "removed": str(r["rating_key"]) in gone,  # greyed "file removed" (no longer in Plex or on disk)
-            "poster": f"/api/poster/{CM._poster_key(r)}",
+            "removed": str(r["rating_key"]) in gone and not now,  # greyed "file removed" (no longer in Plex or on disk)
+            "poster": f"/api/poster/{(now.get('grandparentRatingKey') or now['ratingKey']) if now else CM._poster_key(r)}",
         })
     return AC.granted(acct, {"rows": rows, "next": f"{pos['movie']},{pos['episode']}" if more else None})
+
+
+_CURSOR = re.compile(r"(\d{1,9}):(\d{1,9})")
+
+
+def _last_watched(acct, kinds, after, search):
+    """History from the media server alone: one row per title, at its
+    latest viewing, opened as a library item (its stop point and tracks are
+    the account's own there). after: "library:position" for each library."""
+    starts = {}
+    for part in filter(None, after.split(",")):
+        m = _CURSOR.fullmatch(part)
+        if not m:
+            raise c.ClipError("bad cursor", status=400)
+        starts[m.group(1)] = int(m.group(2))
+    size = CM.HISTORY_PAGE
+    try:
+        if acct == str(c.OWNER_PLEX_ID):
+            got, totals = MS.last_watched(kinds, starts, size, search=search)
+        else:
+            tok = WS.token_for(acct)
+            if not tok:
+                raise ValueError("no access of this account's own")
+            got, totals = MS.last_watched(kinds, starts, size, tok, search=search)
+    except c.ClipError:
+        raise
+    except (OSError, ValueError) as e:
+        raise c.ServerError(f"History as {acct} has it: {type(e).__name__}: {e}", "unreachable") from e
+    got.sort(key=lambda x: (-int(x[2]["lastViewedAt"]), x[0], x[1]))
+    page = got[:size]
+    pos = {k: starts.get(k, 0) for k in totals}
+    for key, i, _m in page:
+        pos[key] = max(pos[key], i + 1)
+    more = any(pos[k] < totals[k] for k in totals)
+    gone = PX._removed({str(m["ratingKey"]) for _k, _i, m in page})
+    rows = []
+    for _k, _i, m in page:
+        rk, dur, off = str(m["ratingKey"]), int(m.get("duration") or 0), int(m.get("viewOffset") or 0)
+        d = {"media_type": m.get("type"), "title": m.get("title"), "year": m.get("year"), "rating_key": rk,
+             "parent_media_index": m.get("parentIndex"), "media_index": m.get("index"),
+             "grandparent_title": m.get("grandparentTitle"), "grandparent_rating_key": m.get("grandparentRatingKey")}
+        rows.append({
+            "row_id": None,
+            "at": int(m["lastViewedAt"]),
+            "title_key": m.get("guid") or rk,        # the same for an HD and a 4K copy, which Plex marks watched together
+            "rating_key": rk,
+            "media_type": d["media_type"],
+            "title": CM._show_title(d),
+            "label": CM._episode_label(d),
+            "watched": datetime.fromtimestamp(int(m["lastViewedAt"])).astimezone().isoformat(timespec="minutes"),
+            "percent": min(100, round(100 * off / dur)) if off and dur else 100,
+            "removed": rk in gone,
+            "poster": f"/api/poster/{CM._poster_key(d)}",
+        })
+    return AC.granted(acct, {"rows": rows, "next": ",".join(f"{k}:{v}" for k, v in sorted(pos.items()) if v) if more else None})
 
 
 # ---------- now playing ----------
@@ -94,10 +161,9 @@ def now_playing(acct: str = Depends(AC.account)):
     """The account's playing or paused sessions. End = paused position
     (rounded down to the second), Start the default clip length earlier,
     clamped at 0."""
-    data = c.tautulli("get_activity")
     lead = S.CLIP_SECONDS
     out = []
-    for s in data.get("sessions") or []:
+    for s in MS.sessions(c.OWNER_PLEX_ID):
         if str(s.get("user_id")) != acct:
             continue
         if s.get("media_type") not in CM.CLIP_TYPES:
@@ -499,13 +565,21 @@ def thumb(part_id: int, seconds: int = Path(ge=0), acct: str = Depends(AC.accoun
     return _thumb_bytes(part_id, seconds)
 
 
-def _thumb_bytes(part_id, seconds):
-    req = urllib.request.Request(
-        f"{c.PLEX_URL}/library/parts/{part_id}/indexes/sd/{seconds * 1000}",
-        headers={"X-Plex-Token": c.PLEX_TOKEN})
+@router.get("/api/thumbs/{part_id}")
+def thumb_spacing(part_id: int, acct: str = Depends(AC.account)):
+    """How far apart the file's preview thumbnails are, so the frames view
+    never offers a step there are no thumbnails for. spacing null: unknown."""
+    if not AC.may_see(acct, "part", part_id):
+        return Response(status_code=404)
     try:
-        with urllib.request.urlopen(req, timeout=5) as r:
-            body, ctype = r.read(), r.headers.get("Content-Type", "image/jpeg")
+        return {"spacing": MS.thumb_spacing(part_id)}
+    except (OSError, ValueError):
+        return {"spacing": None}
+
+
+def _thumb_bytes(part_id, seconds):
+    try:
+        body, ctype = MS.preview_thumb(part_id, seconds * 1000)
     except urllib.error.HTTPError:
         return Response(status_code=404)
     except OSError as e:

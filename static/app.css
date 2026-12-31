@@ -1628,6 +1628,16 @@ main.mslide { overflow-x: clip; }
            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dvoices::after { content: "▾"; font-size: 10px; color: var(--muted); }
 .dvoices[hidden], .dpanel.fview .dvoices, .dpanel.dsopen .dvoices { display: none; }
+/* Frames: how far apart they are, in the voices pill's place. */
+.dstep { display: none; height: 36px; padding: 3px; gap: 2px; background: var(--card); border-radius: 18px;
+         box-shadow: 0 0 0 1px var(--line), 0 2px 10px rgba(0,0,0,.35); }
+.dpanel.fview .dstep:not([hidden]) { display: flex; }
+.dpanel.dsopen .dstep.dstep, .dfloat.open .dstep.dstep { display: none; }
+.dstep button { position: relative; min-width: 44px; height: 30px; padding: 0 6px; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted);
+                background: none; border: 0; border-radius: 15px; cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dstep button::before { content: ""; position: absolute; inset: -8px -1px; }   /* a full-height target */
+.dstep button[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); }
+.dstep button:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
 .dfloat .dbubble .dq-ic { flex: none; margin-right: 6px; color: var(--muted); }
 .dfloat .dbubble .search::placeholder { color: var(--muted); }
 .dpanel ol.lines.lines { padding-top: 56px; }   /* room for the corner buttons at rest, always */
@@ -1668,12 +1678,25 @@ main.mslide { overflow-x: clip; }
 .dplay:active { transform: translateX(-50%) scale(.97); }
 .dplay:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (prefers-color-scheme: light) { .dplay { color: #fff; background: rgba(22, 24, 28, .86); box-shadow: 0 2px 10px rgba(0, 0, 0, .25); } }
+.dpanel.playlow .dplay { top: 56px; }   /* under the search field while it spans the row (frames.js → playLow) */
+/* ...and room for it above the first line or frame (PLAY_ROW) */
+.dpanel.playlow .dwrap { margin-top: 48px; }
+.dpanel.playlow .dframes { padding-top: 104px; }
 .dpanel.imgst .dplay { top: 74px; }   /* under the image-subtitle status strip */
 .dpanel:has(.dplay:not([hidden])) .djump.up { top: 56px; }
 .dpanel.imgst:has(.dplay:not([hidden])) .djump.up { top: 122px; }   /* under the strip and the pill */
 .djump.up { top: 9px; }    /* on the corner buttons' row (its own row would cost screen room on a phone) */
 .dpanel:has(.dfloat.open) .djump.up { top: 56px; }   /* under the search field while it spans the row */
+.dpanel.dsopen.playlow .djump.up { top: 104px; }   /* under the search field and the pill */
 .dpanel.imgst .djump.up { top: 80px; }   /* under the image-subtitle status strip, not over it */
+/* Beside the frames' step switch: to the right of it, clear of 🔍. With
+   ▶ Play clip there, Jump to clip is on its own row under them, centred as
+   the one at the bottom is. */
+.dpanel.fview:has(.dstep:not([hidden])) .dplay,
+.dpanel.fview:has(.dstep:not([hidden])):not(:has(.dplay:not([hidden]))) .djump.up { left: auto; right: 54px; transform: none; }
+.dpanel.fview:has(.dstep:not([hidden])) .dplay:active { transform: scale(.97); }
+@media (max-width: 345px) { .dpanel.fview:has(.dstep:not([hidden])) .dplay { top: 56px; } .dpanel.fview:has(.dstep:not([hidden])):has(.dplay:not([hidden])) .djump.up { top: 102px; } }   /* no room beside it */
+@media (max-width: 379px) { .dstep button { min-width: 38px; padding: 0 4px; } .dpanel.fview .dplay { padding: 0 13px 0 10px; font-size: 15px; } }
 .djump.down { bottom: 8px; }
 .djump:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 /* Timeline card: what the dialogue track says about the clip */
@@ -1936,8 +1959,7 @@ html.optsheet-open { overflow: hidden; }
 /* The frame at the playhead while a preview plays (and where it stopped): a white border inside its picture */
 .dframes li.playing .frs-img::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
                                       border: 4px solid var(--play); border-radius: 6px; }
-.dframes time { display: none; }
-.dframes li.rowstart time { display: block; position: absolute; top: 50%; right: 100%; width: 34px; margin-right: 12px;
+.dframes li.rowstart::before { content: attr(data-at); position: absolute; top: 50%; right: 100%; width: 34px; margin-right: 12px;
                             transform: translateY(-50%); text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .dframes .dfr:focus-visible { outline: none; }
 .dframes .dfr:focus-visible .frs-img { outline: 2px solid var(--active); outline-offset: 2px; }
@@ -2030,6 +2052,10 @@ html.findfull .topnav .navtitle:not(:empty) { display: block; }
 .dimgst.side.ok .it, .dimgst.side.ok .ibar, .dimgst.side:not(.ok) .iok { display: none; }
 .dpanel.imgside .dbody { padding-top: 52px; }   /* the corner buttons above the strip */
 .dpanel.imgside ol.lines.lines { padding-top: 6px; }
+/* ▶ Play clip under the search field: the strip moves down for it, the list with it. */
+.dpanel.imgside.playlow .dbody { padding-top: 100px; }
+.dpanel.imgside.playlow .dwrap { margin-top: 0; }
+.dpanel.imgside.playlow .dframes { padding-top: 56px; }
 .dsw.imgbusy .dsw-badge { display: none; }
 /* Dialogue ready: three pulses a second apart, each stronger than the last
    (one or two are easy to miss while watching the strip at the top): a

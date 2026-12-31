@@ -7,9 +7,11 @@ the middle (the clip), with a Start and an End stick reaching 24 px past
 the film at top and bottom (512 px canvas). Writes the editable SVGs to
 assets/icon/ and the PNGs the app serves to static/, plus the light and
 one-colour sets in assets/icon/png/ for later (assets/icon/README.md).
+The development and demo copies' icons (APP_VARIANT) go to static/variants/.
 Rendered with Playwright's Chromium, so the PNGs match the SVGs exactly.
 """
 import os
+import random
 import sys
 
 from playwright.sync_api import sync_playwright
@@ -81,6 +83,73 @@ def svg(c, kind):
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">{defs}{bg}{body}</svg>'
 
 
+# ----- a second copy's icons (APP_VARIANT) -----
+def _tile(kind, bg, over=""):
+    """The background, and what's drawn on it cut to its shape."""
+    rx = ' rx="96"' if kind == "any" else ""
+    clip = f'<defs><clipPath id="t"><rect width="512" height="512"{rx}/></clipPath></defs>' if over else ""
+    return clip + f'<rect width="512" height="512"{rx} fill="{bg}"/>' + (f'<g clip-path="url(#t)">{over}</g>' if over else "")
+
+
+def _small(body):
+    return f'<g transform="translate(256 256) scale(.86) translate(-256 -256)">{body}</g>'
+
+
+def dev_svg(kind):
+    """The strip as a chalk sketch on dark graph paper. The wobble is random
+    from a fixed seed, so every run draws the same lines."""
+    rnd = random.Random(7)
+    c = THEMES["dark"]
+    x0, y0, w = 256 - 4 * P, 256 - H / 2, 8 * P
+
+    def wob(x1, y1, x2, y2, a=3):
+        """A straight stroke as a hand draws it."""
+        n = 5
+        p = [(x1 + (x2 - x1) * i / n + rnd.uniform(-a, a), y1 + (y2 - y1) * i / n + rnd.uniform(-a, a)) for i in range(n + 1)]
+        d = f"M{p[0][0]:.1f} {p[0][1]:.1f}"
+        for (ax, ay), (bx, by) in zip(p, p[1:]):
+            d += f" Q{ax:.1f} {ay:.1f} {(ax + bx) / 2:.1f} {(ay + by) / 2:.1f}"
+        return d + f" L{p[-1][0]:.1f} {p[-1][1]:.1f}"
+
+    def box(x, y, bw, bh, over, a):
+        """Four strokes that run a little past the corners."""
+        return (wob(x - over, y, x + bw + over, y, a) + wob(x + bw, y - over, x + bw, y + bh + over, a)
+                + wob(x + bw + over, y + bh, x - over, y + bh, a) + wob(x, y + bh + over, x, y - over, a))
+
+    grid = "".join(f'<path d="M{i} 0V512M0 {i}H512" stroke="#33424f" stroke-width="{4.5 if i % 128 == 0 else 2.5}" fill="none"/>'
+                   for i in range(0, 513, 32))
+    left, right = x0 + GREY * P, x0 + (GREY + CLIP) * P
+    body = (f'<defs><clipPath id="c"><rect x="{left + 2}" y="{y0 + 2}" width="{CLIP * P - 4}" height="{H - 4}"/></clipPath></defs>'
+            f'<g clip-path="url(#c)" stroke="{c["clip"]}" stroke-width="13" fill="none" stroke-linecap="round">'
+            + "".join(f'<path d="{wob(x, y0 + H + 3, x + 120, y0 - 5)}"/>' for x in range(50, 350, 19)) + "</g>"
+            f'<g stroke="#e8ebee" stroke-width="8" fill="none" stroke-linecap="round"><path d="{box(x0, y0, w, H, 8, 3)}{box(x0, y0, w, H, 8, 3)}"/>'
+            + "".join(f'<path stroke-width="6.4" d="{box(x0 + i * P + 12, y, 22, 24, 1, 1.5)}"/>'
+                      for i in range(2 * GREY + CLIP) for y in (y0 + 18, y0 + H - 43)) + "</g>")
+    for x in (left, right):
+        body += (f'<path d="{wob(x, y0 - 34, x, y0 + H + 34, 2)}{wob(x + 3, y0 - 30, x + 2, y0 + H + 30, 2)}" '
+                 'stroke="#fff" stroke-width="12" fill="none" stroke-linecap="round"/>')
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">{_tile(kind, c["bg"], grid)}{_small(body)}</svg>'
+
+
+def demo_svg(kind):
+    """The normal icon with DEMO across the clip."""
+    c = THEMES["dark"]
+    _, body = art(c)
+    lw, lh, gap, sw = 32, 52, 11, 12                      # a letter's box, the gap, the stroke
+    x, y = 256 - (4 * lw + 3 * gap) / 2, 256 - lh / 2
+    h = sw / 2
+    a, b, t, m, u = h, lw - h, h, lh / 2, lh - h          # stroke centres: left, right, top, middle, bottom
+    letters = (f"M{a} {t}H{b - 9}Q{b} {t} {b} {t + 11}V{u - 11}Q{b} {u} {b - 9} {u}H{a}Z",
+               f"M{b + h} {t}H{a}V{u}H{b + h}M{a} {m}H{b + 2}",
+               f"M{a} {lh}V{t + 2}L{lw / 2} {m + 6}L{b} {t + 2}V{lh}",
+               f"M{a + 9} {t}H{b - 9}Q{b} {t} {b} {t + 11}V{u - 11}Q{b} {u} {b - 9} {u}H{a + 9}Q{a} {u} {a} {u - 11}V{t + 11}Q{a} {t} {a + 9} {t}Z")
+    body += (f'<rect x="{256 - 2 * P + STICK_W / 2}" y="{256 - 39}" width="{CLIP * P - STICK_W}" height="78" fill="{c["bg"]}"/>'
+             f'<g fill="none" stroke="{c["clip"]}" stroke-width="{sw}" stroke-linejoin="round">'
+             + "".join(f'<path transform="translate({x + i * (lw + gap)} {y})" d="{d}"/>' for i, d in enumerate(letters)) + "</g>")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">{_tile(kind, c["bg"])}'
+            f'{_small(body) if kind == "maskable" else body}</svg>')
+
+
 def main():
     os.makedirs(PNG, exist_ok=True)
     jobs = []   # (svg text, out path, size)
@@ -102,6 +171,14 @@ def main():
              (svg(d, "maskable"), os.path.join(STATIC, "icon-maskable-512.png"), 512),
              (svg(d, "full"), os.path.join(STATIC, "apple-touch-icon.png"), 180),
              (mono, os.path.join(STATIC, "icon-mono-512.png"), 512)]
+    for name, make in (("dev", dev_svg), ("demo", demo_svg)):
+        out = os.path.join(STATIC, "variants", name)
+        os.makedirs(out, exist_ok=True)
+        for kind, files in (("any", (("icon-192.png", 192), ("icon-512.png", 512))), ("maskable", (("icon-maskable-512.png", 512),)),
+                            ("full", (("apple-touch-icon.png", 180),))):
+            s = make(kind)
+            open(os.path.join(SRC, f"icon-{name}-{kind}.svg"), "w").write(s)
+            jobs += [(s, os.path.join(out, f), size) for f, size in files]
     with sync_playwright() as p:
         b = p.chromium.launch()
         pg = b.new_page()

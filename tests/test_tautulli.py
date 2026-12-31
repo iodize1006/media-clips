@@ -8,6 +8,8 @@ import urllib.parse
 from unittest import mock
 
 import clipper as c
+import servers as MS  # noqa: E402
+from servers import config as CFG  # noqa: E402
 
 
 class Fake(http.server.BaseHTTPRequestHandler):
@@ -15,8 +17,6 @@ class Fake(http.server.BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
-
-    connected = True
 
     def do_GET(self):
         if Fake.mode == "404":
@@ -32,11 +32,6 @@ class Fake(http.server.BaseHTTPRequestHandler):
         # status (401 for the key, 400 for a failed command) and the JSON body.
         if Fake.mode == "badkey":
             code, body = 401, {"result": "error", "message": "Invalid apikey", "data": {}}
-        elif cmd == "get_metadata":
-            code, body = 400, {"result": "error", "data": None,
-                               "message": "Unable to retrieve metadata for rating_key '27876'"}
-        elif cmd == "server_status":
-            code, body = 200, {"result": "success", "message": None, "data": {"connected": Fake.connected}}
         elif cmd == "get_users":
             code, body = 200, {"result": "success", "message": None, "data": [{"user_id": 42, "username": "alex"}]}
         else:
@@ -58,8 +53,10 @@ class TautulliErrors(unittest.TestCase):
 
     def setUp(self):
         Fake.mode = "ok"
-        Fake.connected = True
-        self.p = mock.patch.multiple(c, TAUTULLI_URL=self.url, TAUTULLI_API_KEY="k", OWNER_PLEX_ID="42")
+        server = mock.patch.multiple(CFG, TAUTULLI_URL=self.url, TAUTULLI_API_KEY="k")
+        server.start()
+        self.addCleanup(server.stop)
+        self.p = mock.patch.object(c, "OWNER_PLEX_ID", "42")
         self.p.start()
 
     def tearDown(self):
@@ -67,7 +64,7 @@ class TautulliErrors(unittest.TestCase):
 
     def reason(self):
         with self.assertRaises(c.TautulliError) as cm:
-            c.tautulli("get_users")
+            MS.tautulli.call("get_users")
         e = cm.exception
         self.assertIsInstance(e, c.ClipError)                 # still caught where ClipError is
         self.assertNotIn(self.url, e.public)                   # users never see the address
@@ -79,13 +76,13 @@ class TautulliErrors(unittest.TestCase):
         self.assertIsNone(c.tautulli_check())
 
     def test_unset(self):
-        with mock.patch.object(c, "TAUTULLI_API_KEY", ""):
+        with mock.patch.object(CFG, "TAUTULLI_API_KEY", ""):
             r, m = self.reason()
         self.assertEqual(r, "unset")
         self.assertIn("TAUTULLI_API_KEY", m)
 
     def test_unreachable(self):
-        with mock.patch.object(c, "TAUTULLI_URL", "http://127.0.0.1:9"):
+        with mock.patch.object(CFG, "TAUTULLI_URL", "http://127.0.0.1:9"):
             r, m = self.reason()
         self.assertEqual(r, "unreachable")
         self.assertIn("Can't reach Tautulli at http://127.0.0.1:9", m)
@@ -104,31 +101,10 @@ class TautulliErrors(unittest.TestCase):
     def test_failed_command_keeps_tautullis_message(self):
         # A 400 from Tautulli itself is its refusal, not a wrong address.
         with self.assertRaises(c.TautulliError) as cm:
-            c.tautulli("get_nothing")
+            MS.tautulli.call("get_nothing")
         self.assertEqual(cm.exception.reason, "failed")
         self.assertIn("Unknown command", str(cm.exception))
         self.assertNotIn("TAUTULLI_URL", str(cm.exception))
-
-    def test_missing_item_is_not_found(self):
-        # A removed or replaced item: no metadata, never "No Tautulli API".
-        self.assertEqual(c.tautulli("get_metadata", rating_key=27876), {})
-        with self.assertRaises(c.ClipError) as cm:
-            c.inspect_library(27876)
-        e = cm.exception
-        self.assertNotIsInstance(e, c.TautulliError)
-        self.assertEqual(e.status, 404)
-        self.assertEqual(e.public, "No longer in the library")
-        with self.assertRaises(c.ClipError) as cm:
-            c.index_item(27876)
-        self.assertEqual(cm.exception.status, 404)
-
-    def test_missing_item_while_media_server_away(self):
-        # Every item reads as missing while the media server is disconnected.
-        Fake.connected = False
-        with self.assertRaises(c.ClipError) as cm:
-            c.inspect_library(27876)
-        self.assertEqual(cm.exception.status, 502)
-        self.assertEqual(cm.exception.public, "Media server unavailable")
 
     def test_user_id(self):
         with mock.patch.object(c, "OWNER_PLEX_ID", "7"):
@@ -136,6 +112,58 @@ class TautulliErrors(unittest.TestCase):
         self.assertEqual(e.reason, "bad_user")
         with mock.patch.object(c, "OWNER_PLEX_ID", ""):
             self.assertEqual(c.tautulli_check().reason, "unset")
+
+
+class WithoutTautulli(unittest.TestCase):
+    """Neither variable set: off, and nothing to warn about, unless the
+    token isn't the owner's."""
+    def setUp(self):
+        p = mock.patch.multiple(CFG, TAUTULLI_URL="", TAUTULLI_API_KEY="", PLEX_TOKEN="t")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def check(self, answer):
+        with mock.patch.object(MS.plex, "tv", side_effect=[answer]), mock.patch.object(c, "OWNER_PLEX_ID", "7"):
+            return c.tautulli_check()
+
+    def test_off_is_fine(self):
+        self.assertFalse(MS.tracker())
+        self.assertIsNone(self.check({"id": 7}))
+
+    def test_someone_elses_token(self):
+        e = self.check({"id": 8})
+        self.assertEqual(e.reason, "bad_user")
+        self.assertIn("account 8", str(e))
+        self.assertNotIn("8", e.public)
+
+    def test_plex_tv_not_answering_isnt_a_warning(self):
+        for bad in (OSError("down"), {}, [], {"id": "x"}):
+            self.assertIsNone(self.check(bad), bad)
+
+    def test_half_set_up_is_still_wrong(self):
+        with mock.patch.object(CFG, "TAUTULLI_URL", "http://t"):
+            self.assertTrue(MS.tracker())
+            self.assertEqual(c.tautulli_check().reason, "unset")
+
+    def test_the_two_variables(self):
+        import importlib.util
+        import os
+        def read(**env):
+            with mock.patch.dict(os.environ, {"TAUTULLI_URL": "", "TAUTULLI_API_KEY": "", **env}):
+                spec = importlib.util.spec_from_file_location("cfg_try", CFG.__file__)
+                m = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(m)
+            return m.TAUTULLI_URL, m.TAUTULLI_API_KEY
+        self.assertEqual(read(), ("", ""))
+        self.assertEqual(read(TAUTULLI_API_KEY="k"), ("http://tautulli:8181", "k"))       # as in 1.0
+        self.assertEqual(read(TAUTULLI_URL="http://t:1/"), ("http://t:1", ""))
+        self.assertEqual(read(TAUTULLI_URL="http://t:1", TAUTULLI_API_KEY="k"), ("http://t:1", "k"))
+
+    def test_the_start_log(self):
+        from web import indexwork as IW
+        with mock.patch.object(c, "tautulli_check", lambda: None), self.assertLogs("uvicorn.error", "INFO") as lg:
+            IW._tautulli_startup_check(sleep=lambda s: self.fail("waited"))
+        self.assertEqual([r.levelname for r in lg.records], ["INFO"])
 
 
 class OwnerWarningAtStart(unittest.TestCase):

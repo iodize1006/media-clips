@@ -3,7 +3,7 @@
 import {Search} from "./search.js";   // load order
 import {$app, esc, known} from "./core.js";
 import {accountButton, wireAccountButton} from "./account.js";
-import {api, fmtLeft, fmtWhen, Settings, shortTime} from "./util.js";
+import {api, fmtLeft, fmtWhen, heading, rowId, Settings, shortTime} from "./util.js";
 import {DOTS, GEAR_SVG, Motion} from "./shared.js";
 
 // ---------- History and search: their own scroll box ----------
@@ -108,7 +108,7 @@ const HomeScroll = (() => {
 
 const History = (() => {
   // Kept across visits so Back from a Clip screen returns to the same list and scroll spot.
-  const st = {loaded: false, loading: false, error: null, rows: [], seen: new Set(),
+  const st = {loaded: false, loading: false, error: null, rows: [], seen: new Set(), shown: new Map(),
               next: null, search: "", kind: "",
               now: [], nowJson: "", nowError: null, recent: [], recentJson: "", recentError: null, scrollY: 0, token: 0};
   let timer = null, debounce = null;
@@ -116,7 +116,7 @@ const History = (() => {
   function show() {
     $app.innerHTML = `
       <div class="bar">
-        <div class="titlebar"><h1>Media Clips</h1><div class="tb-actions">${accountButton()}
+        <div class="titlebar"><h1>${esc(heading())}</h1><div class="tb-actions">${accountButton()}
           <a class="iconbtn" id="gear" href="#/settings" aria-label="Settings">${GEAR_SVG}</a>
         </div></div>
         <div class="searchbox">
@@ -164,8 +164,15 @@ const History = (() => {
   // Coming back to the app after pausing the TV: check Now playing straight away.
   function onVisible() { if (document.visibilityState === "visible") { pollNow(); pollRecent(); } }
 
+  // Plays of one title within two weeks are one row, at the latest play; a
+  // later rewatch keeps its own. title_key is the title's own ID, so plays
+  // from before its file was replaced count too. Newest first, so
+  // the row a play belongs to is already there.
+  const FOLD_S = 14 * 86400;
+  const folds = r => { const at = st.shown.get(r.title_key); return at != null && at - r.at <= FOLD_S; };
+
   function reset() {
-    Object.assign(st, {loaded: false, error: null, rows: [], seen: new Set(), next: null, stuck: false});
+    Object.assign(st, {loaded: false, error: null, rows: [], seen: new Set(), shown: new Map(), next: null, stuck: false});
   }
 
   // The latest plays, 25 a page; Load more continues from the server's
@@ -181,15 +188,18 @@ const History = (() => {
     try {
       const d = await api(`/api/history?${p}`);
       if (token !== st.token) return;            // a newer search replaced this one
-      const n0 = st.rows.length, was = st.next;
+      const n0 = st.seen.size, was = st.next;
       Object.assign(st, {next: d.next, loaded: true});
       for (const r of d.rows) {
-        known.set(String(r.row_id), r);
-        if (!st.seen.has(r.row_id)) { st.seen.add(r.row_id); st.rows.push(r); }
+        const id = rowId(r);
+        known.set(id, r);
+        if (st.seen.has(id)) continue;
+        st.seen.add(id);
+        if (!folds(r)) { st.shown.set(r.title_key, r.at); st.rows.push(r); }
       }
-      // A page that added nothing, or the same cursor again: no more loading
+      // A page with nothing new in it, or the same cursor again: no more loading
       // by itself (it could run back to back); Load more stays.
-      st.stuck = st.rows.length === n0 || (was != null && d.next === was);
+      st.stuck = st.seen.size === n0 || (was != null && d.next === was);
     } catch (e) {
       if (token !== st.token) return;
       st.error = e.message;
@@ -203,7 +213,7 @@ const History = (() => {
   }
 
   const rowHtml = r => r.removed ? `
-    <div class="row removed" aria-disabled="true" data-id="${r.row_id}">
+    <div class="row removed" aria-disabled="true" data-id="${rowId(r)}">
       <img class="poster" src="${esc(r.poster)}" alt="" loading="lazy">
       <div class="meta">
         <div class="t">${esc(r.title)}</div>
@@ -211,7 +221,7 @@ const History = (() => {
         <div class="w">${esc(fmtWhen(r.watched))} · file removed</div>
       </div>
     </div>` : `
-    <a class="row" href="#/clip/row/${r.row_id}/${r.rating_key}" data-id="${r.row_id}">
+    <a class="row" href="#/clip/${r.row_id == null ? `lib/${r.rating_key}?from=history` : `row/${r.row_id}/${r.rating_key}`}" data-id="${rowId(r)}">
       <img class="poster" src="${esc(r.poster)}" alt="" loading="lazy">
       <div class="meta">
         <div class="t">${esc(r.title)}</div>
@@ -297,7 +307,7 @@ const History = (() => {
   function swapRows(prev) {
     const el = document.getElementById("hist");
     if (!el || Motion.reduced()) return;
-    const was = new Set(prev.map(r => String(r.row_id)));
+    const was = new Set(prev.map(rowId));
     const o = {duration: Motion.ms("base"), easing: Motion.EASE};
     for (const n of el.children) {
       if (n.classList.contains("hist-head")) continue;

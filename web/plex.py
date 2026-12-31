@@ -1,5 +1,4 @@
 """Talking to the media server, and the caches of its answers: items, metadata, show episodes."""
-import json
 import os
 import re
 import threading
@@ -10,26 +9,15 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import clipper as c
 import libaccess as LA
+import servers as MS
+import watchstate as WS
 from web import common as CM
 
 
 # ---------- play details ----------
 
 def _plex_json(path, timeout=10):
-    req = urllib.request.Request(f"{c.PLEX_URL}{path}", headers={
-        "X-Plex-Token": c.PLEX_TOKEN, "Accept": "application/json"})
-    where = path.split('?')[0]
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.load(r)
-    except urllib.error.HTTPError as e:
-        # It answered: a 404 is an item it doesn't have (removed, or replaced
-        # under a new number), anything else its own refusal.
-        if e.code == 404:
-            raise c.ClipError(f"Not on the media server ({where}): HTTP 404", status=404) from e
-        raise c.ClipError(f"Plex answered HTTP {e.code} ({where})", status=502) from e
-    except (OSError, ValueError) as e:
-        raise c.ClipError(f"Plex unreachable ({where}): {e}", status=502) from e
+    return MS.query(path, timeout)
 
 
 def _part_id(item):
@@ -89,25 +77,57 @@ def _get_item(acct, row_id=None, rating_key=None, session_key=None, fresh=False,
     if library_key:
         # An account only opens items in libraries shared with it (libaccess.py).
         LA.require(acct, _metas([library_key]).get(str(library_key)))
-        item = c.inspect_library(library_key)
+        item = c.inspect_library(library_key, _own_tracks(acct, library_key))
     elif session_key:
         item = c.inspect_session(session_key, acct)[0]
+    elif not MS.tracker():
+        # A link to a play from when Tautulli was set up: its title, as a library pick.
+        LA.require(acct, _metas([rating_key]).get(str(rating_key)))
+        item = c.inspect_library(rating_key, _own_tracks(acct, rating_key))
     else:
         _own_row(acct, row_id, rating_key)
-        item = c.inspect(row_id, rating_key)
+        item = c.inspect(row_id, _now_at(acct, row_id, rating_key))
     _trim(_items, ITEMS_CAP, CM.ITEM_TTL_SECONDS)
     _items[key] = (time.time(), item)
     return item
 
 
+def _own_tracks(acct, rating_key):
+    """The tracks this account has selected on the item (Plex remembers them
+    per account), None for the owner's or when they can't be read."""
+    if acct == str(c.OWNER_PLEX_ID) or not WS.enabled():
+        return None
+    tok = WS.token_for(acct)
+    if not tok:
+        return None
+    try:
+        return MS.selected_tracks(rating_key, tok) or None
+    except (OSError, ValueError) as e:
+        CM.log.warning("tracks as %s has them: %s; using the owner's", acct, type(e).__name__)
+        return None
+
+
+def _now_at(acct, row_id, rating_key):
+    """The item a history row opens: its own, or the copy there now when its
+    file was replaced (replaced.py). The row was checked to be the
+    account's, by its old number; the copy is checked for access there."""
+    if str(rating_key) not in _removed({str(rating_key)}):
+        return rating_key
+    from web import replaced as RL
+    rows = MS.plays(user_id=acct, rating_key=rating_key, grouping=0, length=1000).get("data") or []
+    row = next((r for r in rows if str(r.get("row_id")) == str(row_id)), None)
+    m = RL.current(acct, [row], now=True).get(str(rating_key)) if row else None
+    return m["ratingKey"] if m else rating_key
+
+
 def _stop_at(acct, m):
     """Where the Clip screen will put its "Stopped at" line for this item,
     from its Plex metadata (makeMarker's rule for a library item: the
-    owner's own resume point, between 0 and 90%), else None. Sent with
+    account's own resume point, between 0 and 90%), else None. Sent with
     search results and a show's episodes, so the page's opening leaves room
     for that line instead of the pane moving down once the details arrive."""
     if acct != str(c.OWNER_PLEX_ID):
-        return None
+        m = (WS.meta(acct, m.get("ratingKey")) if WS.enabled() else None) or {}
     try:
         off, dur = int(m.get("viewOffset") or 0) // 1000, int(m.get("duration") or 0) // 1000
     except (TypeError, ValueError):
@@ -116,14 +136,13 @@ def _stop_at(acct, m):
 
 
 def _resume(item, acct):
-    """Plex's resume point for the owner's account (PLEX_TOKEN is the
-    owner's), in seconds: where the owner last stopped a partly watched
-    item. None once it's finished (Plex clears it) or if Plex can't be
+    """The account's own resume point in Plex, in seconds: where it last
+    stopped a partly watched item. None once it's finished (Plex clears it) or if Plex can't be
     asked. Tautulli keeps no per-play position, only a whole-number percent,
-    so the page uses this to sharpen that estimate when the two agree.
-    Anyone else: None (the owner's resume point isn't theirs)."""
+    so the page uses this to sharpen that estimate when the two agree."""
     if acct != str(c.OWNER_PLEX_ID):
-        return None
+        off = ((WS.meta(acct, item.rating_key) if WS.enabled() else None) or {}).get("viewOffset")
+        return int(off) // 1000 if off else None
     try:
         md = _plex_json(f"/library/metadata/{item.rating_key}")
         meta = (md.get("MediaContainer", {}).get("Metadata") or [{}])[0]
@@ -138,7 +157,7 @@ def _own_row(acct, row_id, rating_key):
     are numbered, so anyone could count through them). 404 otherwise."""
     if acct == str(c.OWNER_PLEX_ID):
         return
-    rows = c.tautulli("get_history", user_id=acct, rating_key=rating_key, length=1000).get("data") or []
+    rows = MS.plays(user_id=acct, rating_key=rating_key, length=1000).get("data") or []
     if not any(str(r.get("row_id")) == str(row_id) for r in rows):
         raise c.ClipError("that play isn't in your history", status=404)
 
@@ -178,10 +197,13 @@ def _removed(keys):
         chunk = need[i:i + 50]
         try:
             rows = _plex_json("/library/metadata/" + ",".join(chunk), timeout=3).get("MediaContainer", {}).get("Metadata") or []
-        except Exception as e:      # Plex down, slow or misconfigured: grey nothing out
-            CM.log.warning("history: removed check skipped: %s", e)
-            _removed_off_until[0] = time.time() + 60
-            return out
+        except Exception as e:
+            # (A 404 while it doesn't answer at all is a proxy's in front of it.)
+            if getattr(e, "status", None) != 404 or not MS.is_up():      # Plex down, slow or misconfigured: grey nothing out
+                CM.log.warning("history: removed check skipped: %s", e)
+                _removed_off_until[0] = time.time() + 60
+                return out
+            rows = []                                  # it has none of them
         got = {str(m.get("ratingKey")): m for m in rows}
         with _md_lock:
             if len(_md_cache) > 5000:

@@ -7,7 +7,10 @@ arrow bar, against tools/mock_server.py.
 1. Opened with nothing picked: Find full screen, no pill, no Full screen
    button. A first pick (a line) stays big: the pill shows, the Full screen
    button is back, the Export bar is up.
-2. The search field across the row hides the pill; closing it brings it back.
+2. A search in full screen: the pill sits under the field, clear of it, the
+   list's first line and `↑ Clip`; a jump to Start and the frames view keep
+   clear of it too; closing the search puts it back on the top row. Also at
+   360 px wide.
 3. Play clip: leaves full screen and plays.
 4. Refine: the arrow bar, End armed and blue; a nudge moves End a frame;
    a tap on the Start grip arms Start; the bar then moves Start.
@@ -95,6 +98,28 @@ def main():
             pg.wait_for_timeout(wait)
             return pg
 
+        def top(pg, sel):
+            return pg.evaluate("s => document.querySelector(s).getBoundingClientRect().top", sel)
+
+        def bottom(pg, sel):
+            return pg.evaluate("s => document.querySelector(s).getBoundingClientRect().bottom", sel)
+
+        def search_pill(pg, n, fits=True):
+            """A search is on in full screen with a clip: where the pill and what's round it sit."""
+            ok(pg.evaluate("!document.getElementById('dplayBtn').hidden"), f"{n} pill shows during a search")
+            ok(top(pg, "#dplayBtn") >= bottom(pg, "#dsearchRow") + 4, f"{n} pill clear of the search field")
+            pg.evaluate("document.getElementById('dscroll').scrollTop = 0")
+            pg.wait_for_timeout(200)
+            ok(top(pg, "#dlist li.line") >= bottom(pg, "#dplayBtn"), f"{n} first line at rest clear of the pill")
+            pg.evaluate("{ const s = document.getElementById('dscroll'); s.scrollTop = s.scrollHeight; }")
+            pg.wait_for_timeout(300)
+            ok(pg.evaluate("!document.getElementById('djumpUp').hidden"), f"{n} ↑ Clip shows with the clip above")
+            ok(top(pg, "#djumpUp") >= bottom(pg, "#dplayBtn"), f"{n} ↑ Clip under the pill")
+            pg.click("#djumpUp")
+            pg.wait_for_timeout(1800)                 # a long smooth scroll
+            if fits:                                  # longer than the screen: it lands on End instead
+                ok(top(pg, "#tabS") >= bottom(pg, "#dplayBtn"), f"{n} the clip lands clear of the pill")
+
         # 1-3
         pg = page("#/clip/lib/700")
         cls = pg.evaluate("document.documentElement.className")
@@ -120,9 +145,12 @@ def main():
         pg.keyboard.press("Enter")
         pg.wait_for_timeout(1200)
         if js(pg, "return !!st.dsOpen;"):
-            ok(pg.evaluate("document.getElementById('dplayBtn').hidden"), "2 pill hidden while the search spans the row")
+            search_pill(pg, "2")
+            shot(pg, "2-search")
             pg.click("#dqx")
             pg.wait_for_timeout(600)
+            ok(top(pg, "#dplayBtn") < top(pg, "#dsearchBtn") + 5, "2 pill back on the top row once the search closes")
+            ok(pg.evaluate("getComputedStyle(document.getElementById('dwrap')).marginTop") == "0px", "2 and the extra room is gone")
         else:
             print("SKIP 2 (the search sheet didn't leave a query on)")
             pg.keyboard.press("Escape")
@@ -137,6 +165,71 @@ def main():
             ok("findfull" not in pg.evaluate("document.documentElement.className"), "3 Play clip leaves full screen")
             ok(js(pg, "return !!(st.ap && (st.ap.playing || st.ap.loading || st.ap.waiting));"), "3 and plays")
             shot(pg, "3-after-play")
+        pg.close()
+
+        # 2 again, on a narrow phone: a clip longer than the screen, the list
+        # still as the pill moves, the frames view, and Find in its normal size.
+        pg = b.new_page(viewport={"width": 360, "height": 740}, color_scheme="light", has_touch=True, is_mobile=True)
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.goto(f"{URL}/#/clip/lib/700?range=60.9-150&from=search")
+        pg.wait_for_timeout(6500)
+        js(pg, "const c2 = await import('/js/clip/refine.js'); c2.setMode && c2.setMode('dialogue');")
+        if pg.evaluate("!document.getElementById('dpanel').offsetParent"):
+            pg.click("[data-mode='dialogue']")
+        pg.wait_for_timeout(900)
+        if js(pg, "return st.fview;") == "frames":
+            pg.click("#dframesBtn")
+            pg.wait_for_timeout(900)
+        pg.click("#dsearchBtn")
+        pg.wait_for_timeout(700)
+        pg.keyboard.type("light")
+        pg.wait_for_timeout(500)
+        pg.keyboard.press("Enter")
+        pg.wait_for_timeout(1000)
+        ok(pg.evaluate("document.getElementById('dplayBtn').hidden"), "2b no pill with Find in its normal size")
+        ok(pg.evaluate("getComputedStyle(document.getElementById('dwrap')).marginTop") == "0px", "2b nor room for one")
+        pg.click("#dfullBtn")
+        pg.wait_for_timeout(1200)
+        search_pill(pg, "2b", fits=False)
+        pg.evaluate("{ const d = document.getElementById('dscroll'), s = document.getElementById('tabS');"
+                    " d.scrollTop += s.getBoundingClientRect().top - d.getBoundingClientRect().top + 200; }")
+        pg.wait_for_timeout(300)
+        ok(pg.evaluate("(b => !b.hidden && b.dataset.to)(document.getElementById('djumpUp'))") == "start", "2b ↑ Start inside a long clip")
+        pg.click("#djumpUp")
+        pg.wait_for_timeout(1500)
+        ok(bottom(pg, "#tabS") >= bottom(pg, "#dplayBtn"), "2b Start's line lands clear of the pill")   # its tab is at the side
+        line = "#dlist li.line[data-i='30']"
+        pg.evaluate("s => { const d = document.getElementById('dscroll'), l = document.querySelector(s);"
+                    " d.scrollTop += l.getBoundingClientRect().top - d.getBoundingClientRect().top - 300; }", line)
+        pg.wait_for_timeout(300)
+        was = top(pg, line)
+        pg.click("#dqx")
+        pg.wait_for_timeout(500)
+        ok(abs(top(pg, line) - was) <= 1, "2b the list stays still as the search closes")
+        pg.click("#dsearchBtn")
+        pg.wait_for_timeout(700)
+        pg.keyboard.type("light")
+        pg.wait_for_timeout(500)
+        pg.keyboard.press("Enter")
+        pg.wait_for_timeout(1000)
+        pg.click("#dframesBtn")
+        pg.wait_for_timeout(1200)
+        shot(pg, "2b-frames")
+        ok(pg.evaluate("!document.getElementById('dplayBtn').hidden"), "2b pill over the frames too")
+        pg.evaluate("document.getElementById('dfscroll').scrollTop = 0")
+        pg.wait_for_timeout(300)
+        ok(top(pg, "#dframes li") >= bottom(pg, "#dplayBtn"), "2b first frame at rest clear of the pill")
+        pg.evaluate("{ const s = document.getElementById('dfscroll'); s.scrollTop = s.scrollHeight; }")
+        pg.wait_for_timeout(300)
+        pg.click("#djumpUp")
+        pg.wait_for_timeout(1800)
+        shot(pg, "2b-frames-clip")
+        ok(top(pg, "#ftabS") >= bottom(pg, "#dplayBtn") - 12, "2b the clip's frames land clear of the pill")
+        pg.click("#dplayBtn")
+        pg.wait_for_timeout(1500)
+        ok("findfull" not in pg.evaluate("document.documentElement.className"), "2b Play clip leaves full screen mid-search")
+        ok(js(pg, "return !!(st.ap && (st.ap.playing || st.ap.loading || st.ap.waiting));"), "2b and plays")
+        ok(js(pg, "return st.dsOpen;"), "2b the search stays on")
         pg.close()
 
         # 4-6 Refine

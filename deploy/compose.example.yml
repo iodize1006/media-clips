@@ -28,13 +28,13 @@ services:
     tmpfs:
       - /tmp:size=2g,mode=1777          # scratch in RAM; counts toward mem_limit
     mem_limit: 4g
-    # networks: [your-network]          # Plex and Tautulli's network, if it has a name
+    # networks: [your-network]          # Plex's network, if it has a name
     restart: unless-stopped
     # Without a reverse proxy only. Never forward this port to the internet.
     # ports:
     #   - "2547:2547"
 
-# Its own compose file only: declare Plex and Tautulli's network here too.
+# Its own compose file only: declare Plex's network here too.
 # networks:
 #   your-network:
 #     external: true

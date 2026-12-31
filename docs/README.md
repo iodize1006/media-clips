@@ -36,10 +36,10 @@ Some parts are documented in their module's docstring instead:
 
 Versions follow semantic versioning, judged by what an upgrade asks of someone running the container: **major** when the compose file, `media-clips.env` or database must change in a way that can't be rolled back; **minor** for new features that only need the new image; **patch** for fixes.
 
-The main [`README.md`](../README.md#limitations-and-roadmap) has the full list of what's planned, what could change if people ask, and what's out of scope. In versions, the two planned items are:
+The main [`README.md`](../README.md#limitations-and-roadmap) has the full list of what's planned, what could change if people ask, and what's out of scope. In versions:
 
 - **1.0: first public release.** Plex and Tautulli are both required.
-- **Next (1.x): Plex without Tautulli.** A media-server layer with Plex behind it, so Tautulli becomes optional. Where play history comes from without Tautulli is still open.
+- **1.1: Plex without Tautulli.** A media-server layer (`servers/`) with Plex behind it; Tautulli is optional and feeds History.
 - **After that (likely 2.0): Jellyfin**, with no Plex or Tautulli: Quick Connect sign-in, watched state, trickplay for frames, sessions for Now playing.
 
 Bugs and smaller ideas are tracked as [GitHub issues](https://github.com/iodize1006/media-clips/issues).

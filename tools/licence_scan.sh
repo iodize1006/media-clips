@@ -37,7 +37,7 @@ out="licence-scan-$(date +%Y-%m-%d).txt"
 inner() {
 cat <<'SCAN'
 set -u
-DEB="ffmpeg intel-media-va-driver-non-free libmfx-gen1.2 mesa-va-drivers vainfo fontconfig fonts-dejavu-core tesseract-ocr tesseract-ocr-eng"
+DEB="ffmpeg intel-media-va-driver-non-free libmfx-gen1.2 mesa-va-drivers vainfo fontconfig fonts-dejavu-core fonts-noto-cjk fonts-tlwg-loma-otf tesseract-ocr tesseract-ocr-eng"
 echo "# Media Clips licence scan, $(date -u +%Y-%m-%dT%H:%MZ)"
 echo
 echo "## 1. Base"

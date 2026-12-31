@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import clipper as c
+import servers as MS  # noqa: E402
 import index_db as IX
 import indexer as X
 import ingest as I
@@ -551,6 +552,26 @@ class WorkerTest(unittest.TestCase):
             self.pass_()
         f = self.files()
         self.assertEqual((f["ep1.mkv"][0], f["ep2.mkv"][0]), ("error", "indexed"))
+
+    def test_one_item_that_always_times_out_doesnt_stall_the_pass(self):
+        real, tries = self.src.item, []
+
+        def item(rk):
+            if str(rk) == "1":
+                tries.append(rk)
+                raise c.ServerError("Plex unreachable: timed out", "timeout")
+            return real(rk)
+        self.src.server_up = lambda: True
+        with mock.patch.object(self.src, "item", side_effect=item):
+            self.pass_()
+        f = self.files()
+        self.assertEqual((f["ep1.mkv"][0], f["ep2.mkv"][0], len(tries)), ("error", "indexed", 2))
+        IX.open_index(self.db).execute("DELETE FROM files").connection.commit()
+        self.src.server_up = lambda: False                # everything slow: an outage
+        with mock.patch.object(self.src, "item", side_effect=item):
+            with self.assertRaises(W.Outage):
+                self.pass_()
+        self.assertEqual(self.files().get("ep1.mkv"), None)
 
     def test_not_found_while_the_media_server_is_down_is_an_outage(self):
         self.src.fail = {"1", "2"}
@@ -1440,12 +1461,13 @@ class PlexSourceTest(unittest.TestCase):
                 ep("3", "/data/tv/series/b.mkv", 30), ep("1", "/data/media/shows/a.mkv", 10),
                 ep("2", "/data/tv/series/a.mkv", 20)]}}
 
-        src = W.PlexSource(plex, tautulli=lambda cmd: {"stream_count": "2"})
+        src = W.PlexSource(plex)
         self.assertEqual([f["path"] for f in src.folders()], ["/data/media/shows", "/data/tv/series"])
         got = src.entries("folder", "/data/tv/series")
         self.assertEqual([(e["rating_key"], e["title"]) for e in got],
                          [("2", "Feather Town S01E02"), ("3", "Feather Town S01E03")])
-        self.assertEqual(src.sessions(), 2)
+        with mock.patch.object(MS.plex, "_sessions", lambda: [{}, {}]):
+            self.assertEqual(src.sessions(), 2)
 
 
 

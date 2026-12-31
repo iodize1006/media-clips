@@ -27,7 +27,7 @@ class GoPublicRoutes(unittest.TestCase):
         served = set()
         for r in flat(app.app.router.routes):
             if isinstance(r, APIRoute) and not r.path.startswith(("/api/auth/", "/apple-touch-icon")) \
-                    and r.path != "/":     # public: the sign-in page (go_public_check checks it on its own)
+                    and r.path not in ("/", "/manifest.json"):     # public: the sign-in page (go_public_check checks them on their own)
                 for m in r.methods:
                     served.add((m, r.path))
         src = open(os.path.join(ROOT, "tools", "go_public_check.py")).read().split("def make_session")[0]

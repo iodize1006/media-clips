@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import auth as AU  # noqa: E402
 import clipper as c  # noqa: E402
+import servers as MS  # noqa: E402
 
 BASE = os.environ.get("CHECK_BASE", "http://127.0.0.1:2547")
 TEST_ID, TEST_NAME = "900000001", "go-public-check"
@@ -122,7 +123,7 @@ def app_routes():
                     sorted(os.path.join(web, f) for f in os.listdir(web) if f.endswith(".py")))
     out = []
     for m, path in re.findall(r'^@(?:app|router)\.(get|post|put|delete|patch)\("([^"]+)"', src, re.M):
-        if path.startswith(("/api/auth/", "/apple-touch-icon")) or path in ("/",):   # the icon is public (checked in run())
+        if path.startswith(("/api/auth/", "/apple-touch-icon")) or path in ("/", "/manifest.json"):   # public (checked in run())
             continue
         out.append((m.upper(), re.sub(r"\{[^}]+\}", lambda x: "abc" if "id" in x.group(0) or "fp" in x.group(0) else "1", path)))
     return out
@@ -197,6 +198,8 @@ def run(friend, me, recheck):
     for p in ("/api/poster/1", "/api/thumb/1/10"):
         code, _ = req("GET", p)
         check(f"GET {p} -> {code}", code == 404, "expected 404 (no 401 storm for fail2ban)")
+    code, _ = req("GET", "/manifest.json")
+    check(f"GET /manifest.json -> {code}", code == 200, "expected 200 (what a phone installs the app by)")
     for p in ("/apple-touch-icon-precomposed.png", "/apple-touch-icon-160x160.png", "/robots.txt"):
         code, _ = req("GET", p)
         want = 404 if p == "/robots.txt" else 200
@@ -280,10 +283,7 @@ def run(friend, me, recheck):
     if recheck:
         print("\nD. Daily access re-check")
         try:
-            d = c.tautulli("get_users")
-            rows = d if isinstance(d, list) else (d or {}).get("data") or []
-            shared = [str(u["user_id"]) for u in rows if u.get("user_id") is not None
-                      and u.get("is_active", 1) not in (0, "0")]
+            shared = [str(c.OWNER_PLEX_ID), *MS.shared_with(AU.machine_id())]
             out = AU.recheck(shared)
             check(f"re-check signed out the test friend (signed out: {', '.join(out) or 'none'})", TEST_ID in out)
             code, _ = req("GET", "/api/me", friend)

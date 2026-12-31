@@ -1,13 +1,15 @@
-# Lint and the unit suite, about 10 minutes a run.
+# Lint and the unit suite, about 10 minutes a run. A push runs it only in a
+# public repository (a private copy has limited minutes; run it by hand there).
 name: CI
 on:
   workflow_dispatch:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, next]
 
 jobs:
   test:
+    if: ${{ github.event_name != 'push' || !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

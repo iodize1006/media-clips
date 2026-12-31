@@ -1,6 +1,6 @@
 """worker.py - the dialogue index's background lane.
 
-    w = Worker(PlexSource(plex_json, clipper.tautulli))
+    w = Worker(PlexSource(plex_json))
     w.start()                       # one daemon thread; picks up the saved scope
     w.estimate("all")               # items, GB to read, hours (runs in its own thread)
     w.set_scope("all")              # Background index On (no estimate needed)
@@ -60,6 +60,7 @@ import index_db as IX
 import indexer as X
 import ingest as I
 import listen as L
+import servers as MS
 
 log = logging.getLogger("uvicorn.error")   # lands in `docker logs` (the app's logger)
 
@@ -117,12 +118,12 @@ class Outage(Exception):
 
 def source_item(source, rating_key, path=None):
     """source.item, with an outage told apart from the item's own trouble:
-    any Tautulli error, or "not found" while the media server is down."""
+    any server error, or "not found" while the media server is down."""
     def down():
         up = getattr(source, "server_up", None)
         try:
             return up is not None and not up()
-        except c.TautulliError as te:
+        except c.ServerError as te:
             # Unreachable: down. Its own refusal ("failed": a command it
             # doesn't know) says nothing, and must never hold up every
             # genuinely missing file.
@@ -130,13 +131,18 @@ def source_item(source, rating_key, path=None):
         except Exception:
             return True
     try:
-        return source.item(rating_key)
-    except c.TautulliError as e:
-        # Tautulli refusing this one item ("failed": a metadata error for it)
-        # while it answers and the media server is connected is the item's
-        # own error, recorded as one (if every Tautulli error stopped the
-        # pass, one bad item would stall it for good).
-        if e.reason == "failed" and not down():
+        try:
+            return source.item(rating_key)
+        except c.ServerError as e:
+            if e.reason != "timeout" or down():
+                raise
+            return source.item(rating_key)      # slow once while it answers otherwise: asked again
+    except c.ServerError as e:
+        # The media server refusing this one item ("failed": an error for
+        # it) while it answers otherwise is the item's own error, recorded
+        # as one (if every error stopped the pass, one bad item would stall
+        # it for good).
+        if e.reason in ("failed", "timeout") and not down():
             raise
         raise Outage(str(e)) from e
     except c.RootsUnknown as e:
@@ -171,11 +177,10 @@ def low_space(path):
 
 
 class PlexSource:
-    """What the worker needs from Plex and Tautulli. Tests pass a fake."""
+    """What the worker needs from the media server. Tests pass a fake."""
 
-    def __init__(self, plex_json, tautulli=None):
+    def __init__(self, plex_json):
         self.plex_json = plex_json
-        self.tautulli = tautulli or c.tautulli
         self._sections = (0, None)
 
     def sections(self):
@@ -248,14 +253,13 @@ class PlexSource:
         return c.index_item(rating_key)
 
     def server_up(self):
-        """Is the media server connected to Tautulli? ("not found" from a
-        server that's down isn't the item's fault.)"""
-        return bool((self.tautulli("server_status") or {}).get("connected"))
+        """Does the media server answer? ("not found" while it's down isn't
+        the item's fault.)"""
+        return MS.is_up()
 
     def sessions(self):
         """How many sessions the media server has now (any user, any media)."""
-        d = self.tautulli("get_activity")
-        return int(d.get("stream_count") or len(d.get("sessions") or []))
+        return MS.session_count()
 
 
 def entry(m):

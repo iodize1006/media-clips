@@ -5,7 +5,7 @@ import {$app, esc, known, pageH, setAdjusting, SheetStep, sheetSwipe} from "../c
 import {HomeScroll} from "../history.js";
 import {XP_ICON, xpButtons} from "../expand.js";
 import {Me, resPref} from "../account.js";
-import {api, fmtWhen, itemPath, Settings, shortTime} from "../util.js";
+import {api, fmtWhen, itemPath, rowId, Settings, shortTime} from "../util.js";
 import {clipLen, cutEndAt, DLG_PAD, DOTS, limitsOf, lineStart} from "../shared.js";
 import {
   autoFitBurn, buildAudioPicker, buildTrackPicker, renderSrc, renderSubs, setupDialogue
@@ -134,7 +134,7 @@ function dropScreenListeners() {
 function frame(item) {
   const c = document.getElementById("clip");
   if (!c) return;
-  const row = item.row_id ? known.get(String(item.row_id)) : null;
+  const row = historyRow(item);
   const pct = row ? Number(row.percent) : NaN;
   const stop = !!item.session_key || !!row && pct > 0 && pct < 90;   // makeMarker's rules, roughly
   const m0 = memo.get(itemKey(item));
@@ -291,6 +291,9 @@ function fromJob(ld, item, d) {
           fmt: "mp4", caption: null};
 }
 
+// The History row this item was opened from, when History has been read.
+const historyRow = item => (item.row_id || item.fromHistory ? known.get(rowId({row_id: item.row_id, rating_key: item.library_key})) : null) || null;
+
 function itemKey(item) {
   return item.library_key ? `lib:${item.library_key}`
     : item.session_key ? `now:${item.session_key}` : `row:${item.row_id}:${item.rating_key}`;
@@ -325,7 +328,7 @@ function open(d, item, token, again = false) {
   DEFAULT_LEN = clipLen(limitsOf(d.limits).max_clip_seconds);
   const dur = d.duration;
   const key = itemKey(item);
-  const row = item.row_id ? known.get(String(item.row_id)) : null;
+  const row = historyRow(item);
   const marker = makeMarker(d, row, dur);
   const src = JSON.stringify(d.range);        // a new pause point beats a remembered range
   const m = memo.get(key);
@@ -479,7 +482,7 @@ function open(d, item, token, again = false) {
   // From search (a line, an episode or a movie): back to the results.
   if (item.fromAdmin) { /* ‹ Admin, as drawn: back to /admin's reports */ }
   else if (item.fromSearch || (item.at && !item.quick)) { back.href = "#/"; back.textContent = "‹ Search"; }
-  else if (item.at || viaRecent) { back.href = "#/"; back.textContent = "‹ History"; }
+  else if (item.at || viaRecent || item.fromHistory) { back.href = "#/"; back.textContent = "‹ History"; }
   const box = document.getElementById("draftBox"), fresh = document.getElementById("freshBtn");
   box.hidden = !draft;
   document.getElementById("draftPill").hidden = !draft;   // Draft: left unsaved from before (not this visit's changes)
@@ -497,7 +500,7 @@ function render() {
   // A limit's red from the screen before (a hold at the max when Reset was tapped) doesn't carry over.
   { const c = document.getElementById("clip"); if (c) for (const a of ["data-lim", "data-lim-hold", "data-lim-fade"]) c.removeAttribute(a); }
   const {d, item} = st;
-  const row = item.row_id ? known.get(String(item.row_id)) : null;
+  const row = historyRow(item);
   // The red marker's key lives in the header, read before the timeline:
   // Now playing: replaces "Paused at"; history: a line under "Watched".
   const m = st.marker;

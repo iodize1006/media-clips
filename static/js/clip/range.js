@@ -10,7 +10,7 @@ import {Spacer} from "../ui.js";
 import {DEFAULT_LEN, drafts, el, memo, onScreen, PAD_MAX, PAD_MIN, st} from "./clip.js";
 import {phSync} from "./preview.js";
 import {barRest, barSync, releaseSnap, snapEnsure, snapS, snapTicks, spansCover, updateTiles} from "./refine.js";
-import {dlgMode, dlgStrip, FR_STEP, framesSync, unavailSync} from "./find.js";
+import {dlgMode, dlgStrip, framesSync, unavailSync} from "./find.js";
 import {FindFull, fPaint, fSet, fv} from "./frames.js";
 import {dCenterSel, dPaint, dPlace, dRender, dScrub, dSearchRow, goDraw, segInd, WIDE} from "./lines.js";
 
@@ -691,7 +691,7 @@ function tlBar() {
 }
 // The film. The clip's stretch is bright between amber rails, the rest
 // greyed. Pictures are the preview thumbnails Find's frames use (one every
-// FR_STEP s; no new renders), split at the shot cuts, so the picture always
+// FILM_STEP s; no new renders), split at the shot cuts, so the picture always
 // changes exactly at a splice: each shot shows a thumbnail that falls inside
 // it (FILM_CLEAR s clear of its edges) if one does, otherwise the nearest
 // one, repeated sideways to fill a long shot. (A shot under 5 s may show a
@@ -710,7 +710,7 @@ function tlBar() {
 // film fades from its even tiles to the new split and the new splices fade
 // in (`base`). Reduced motion: a steady faint veil for the shimmer, and no
 // fades.
-const FILM_CLEAR = .3, FILM_DENSE = 8, FILM_TILE = (64 - 18) * 16 / 9, FILM_SEAM = 8;
+const FILM_STEP = 5, FILM_CLEAR = .3, FILM_DENSE = 8, FILM_TILE = (64 - 18) * 16 / 9, FILM_SEAM = 8;
 const filmS = () => st.film || (st.film = {th: new Map(), want: new Set(), busy: 0, ok: false, fail: 0, off: false, pics: "", cuts: "", lit: null, xf: 0, shim: new Map()});
 // Thumbnails load six at a time (as Find's frames), and only the ones the
 // latest draw wants: a zoom or a glide passes through many 5 s spots it
@@ -719,8 +719,8 @@ const filmS = () => st.film || (st.film = {th: new Map(), want: new Set(), busy:
 // failed one may be asked again after FILM_RETRY ms.
 const FILM_LOADS = 6, FILM_RETRY = 10000;
 const filmKey = t => {
-  const last = Math.floor(Math.max(0, Math.ceil(st.dur) - 1) / FR_STEP) * FR_STEP;
-  return Math.min(last, Math.max(0, Math.round(t / FR_STEP) * FR_STEP));
+  const last = Math.floor(Math.max(0, Math.ceil(st.dur) - 1) / FILM_STEP) * FILM_STEP;
+  return Math.min(last, Math.max(0, Math.round(t / FILM_STEP) * FILM_STEP));
 };
 function filmThumb(t) {
   const F = filmS();
@@ -798,7 +798,7 @@ function filmDraw(start, end) {
       for (let i = 0; i < ed.length - 1; i++) {
         const p = ed[i], q = ed[i + 1];
         let own = null;
-        for (let k = Math.ceil((p + FILM_CLEAR) / FR_STEP) * FR_STEP; k < q - FILM_CLEAR; k += FR_STEP) if (k > p + FILM_CLEAR) { own = k; break; }
+        for (let k = Math.ceil((p + FILM_CLEAR) / FILM_STEP) * FILM_STEP; k < q - FILM_CLEAR; k += FILM_STEP) if (k > p + FILM_CLEAR) { own = k; break; }
         pic((p - w0) * pps, (q - p) * pps, own != null ? own : (p + q) / 2);
       }
       at = y;

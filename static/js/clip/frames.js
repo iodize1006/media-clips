@@ -1,8 +1,8 @@
 // Media Clips: Clip screen, Find: the frames view and Find full screen.
 
-import {dlgData, dlgMode, dlgTrack, FR_LOADS, FR_STEP, framesSync, frameTimes} from "./find.js";   // load order
+import {dlgData, dlgMode, dlgTrack, FR_LOADS, FR_OPEN, FR_STEP, framesSync, frameTimes, setFrStep} from "./find.js";   // load order
 import {ActPop, pageTo} from "../core.js";
-import {shortTime} from "../util.js";
+import {api, shortTime} from "../util.js";
 import {Motion} from "../shared.js";
 import {FULL_SVG} from "../ui.js";
 import {drafts, el, onScreen, st} from "./clip.js";
@@ -23,28 +23,38 @@ import {Nav} from "../main.js";
 // Everything else about Find holds: the rough bar scrolls the grid and its
 // band shows what's in view; with nothing selected the pane shows the
 // frame in the middle of the view; the first tap on a frame makes the
-// clip that frame's 5 s; after that a tap opens Start here / End here over
+// clip that frame's stretch (FR_STEP s); after that a tap opens Start here / End here over
 // that frame (as a line's do), so no row moves. Frames in the clip have the
 // amber outline, Start / End tags on the edge frames.
 // A silence row switches to frames at that silence. Frames load as they
 // come near the view, FR_LOADS at a time, nearest the middle first.
 const fv = () => dlgMode() && st.fview === "frames";
 const FPAD = 56;                                      // the grid's top padding: the corner buttons float over it
+const PLAY_ROW = 48;                                  // the row ▶ Play clip takes under the search field (app.css: .playlow)
+// The room the floating buttons take over the top of the list or grid.
+function topRoom() {
+  const c = el.dpanel && el.dpanel.classList;
+  return FPAD + (c && c.contains("playlow") && !c.contains("imgside") ? PLAY_ROW : 0);
+}
 const FGUT = 44;                                      // the row times' gutter (the grid's left padding past 12 px)
 function fCols() { return Math.max(3, Math.floor((el.dfscroll.clientWidth - 24 - FGUT) / 150)); }
 function fBuild() {
   if (st.fbuilt) return;
   st.fbuilt = true;
-  st.fok = false; st.ffail = 0; st.fbusy = 0; st.fwant = new Set();
+  setFrStep(st.fstep || FR_OPEN);
+  if (!st.fsteps) fSteps();
+  st.ffail = 0; st.fbusy = 0; st.fwant = new Set();
+  const gen = st.fgen = {};                 // loads begun for an earlier step don't count (fPump)
   // The stop spot: a red line across the frame it falls in, at its place
-  // within the frame's 5 s; dashed for an estimate, as on the strip.
+  // within the frame's stretch; dashed for an estimate, as on the strip.
   const m = st.marker, mk = t => m && m.t >= t && (m.t < t + FR_STEP || t + FR_STEP >= st.dur)
     ? `<i class="fmk${m.exact ? "" : " approx"}" style="left:${(100 * Math.min(1, (m.t - t) / FR_STEP)).toFixed(1)}%" aria-hidden="true"></i>` : "";
-  el.dframes.innerHTML = frameTimes(st.dur).map((t, k) => `<li data-k="${k}" data-t="${t}"><button class="dfr" type="button" tabindex="${k ? -1 : 0}" aria-label="${shortTime(t)}">
-      <span class="frs-img"><img alt="" hidden>${mk(t)}</span><time>${shortTime(t)}</time></button></li>`).join("");
+  // As few nodes a tile as will do (a 3-hour film at 2 s is 5,400 tiles):
+  // the picture is added when it loads (fPump), the row's time is the tile's ::before.
+  el.dframes.innerHTML = frameTimes(st.dur).map((t, k) => { const at = shortTime(t); return `<li data-k="${k}" data-t="${t}" data-at="${at}"><button class="dfr" type="button" tabindex="${k ? -1 : 0}" aria-label="${at}"><span class="frs-img">${mk(t)}</span></button></li>`; }).join("");
   const mine = st;
   const io = st.fio = new IntersectionObserver(es => {
-    if (st !== mine) { io.disconnect(); return; }
+    if (st !== mine || st.fgen !== gen) { io.disconnect(); return; }
     for (const x of es) { if (x.isIntersecting) st.fwant.add(x.target); else st.fwant.delete(x.target); }
     fPump();
   }, {root: el.dfscroll, rootMargin: "50% 0px"});
@@ -79,7 +89,7 @@ function fKeys() {
 }
 function fPump() {
   if (!fv() || st.thumbsOff) return;
-  const g = el.dfscroll, mid = g.scrollTop + g.clientHeight / 2, mine = st;
+  const g = el.dfscroll, mid = g.scrollTop + g.clientHeight / 2, mine = st, gen = st.fgen;
   while (st.fbusy < FR_LOADS && st.fwant.size) {
     let best = null, bd = Infinity;
     for (const li of st.fwant) { const d = Math.abs(li.offsetTop + li.offsetHeight / 2 - mid); if (d < bd) { bd = d; best = li; } }
@@ -87,15 +97,18 @@ function fPump() {
     if (best.dataset.st) continue;
     best.dataset.st = "load";
     st.fbusy++;
-    const img = best.querySelector("img"), li = best;
+    const img = document.createElement("img"), li = best;
+    img.alt = "";
+    img.hidden = true;
+    li.querySelector(".frs-img").prepend(img);
     img.onload = () => {
-      if (st !== mine) return;
+      if (st !== mine || st.fgen !== gen) return;
       st.fbusy--; st.fok = true;
       img.hidden = false; li.classList.add("on"); li.dataset.st = "on";
       fPump();
     };
     img.onerror = () => {
-      if (st !== mine) return;
+      if (st !== mine || st.fgen !== gen) return;
       st.fbusy--;
       li.dataset.st = "miss";
       // The first three tried all failed, none loaded: no preview
@@ -107,8 +120,65 @@ function fPump() {
     img.src = `/api/thumb/${st.d.part_id}/${li.dataset.t}`;
   }
 }
+// ----- how far apart the frames are -----
+// Steps side by side at the grid's top left: 10 s, 5 s, and as close as the
+// server's own thumbnails go (2 s on Plex's usual setting; FR_CLOSEST at
+// the least, or a long film is ten thousand tiles). A step they're too far
+// apart for isn't offered; with one step left there's no switch.
+const FR_CLOSEST = 2;
+function stepsFor(spacing) {
+  if (!spacing) return [10, 5];                          // not known: nothing finer than was always shown
+  const near = Math.max(FR_CLOSEST, Math.ceil(spacing - .25)), out = [10, 5].filter(s => s >= near);
+  if (near < 5) out.push(near);
+  return out.length ? out : [10];
+}
+async function fSteps() {
+  const mine = st;
+  st.fsteps = [];
+  let spacing = null;
+  try { spacing = (await api(`/api/thumbs/${st.d.part_id}`)).spacing; } catch { /* not known */ }
+  if (st !== mine) return;
+  st.fsteps = stepsFor(spacing);
+  if (!st.fsteps.includes(FR_STEP)) fStep(st.fsteps[0]);     // opened closer than there are thumbnails for
+  stepDraw();
+}
+function stepDraw() {
+  if (!el.dstep) return;
+  const s = st.fsteps || [];
+  el.dstep.hidden = s.length < 2 || !!st.thumbsOff;
+  if (el.dstep.childElementCount !== s.length) el.dstep.innerHTML = s.map(x => `<button type="button" data-step="${x}">${x} s</button>`).join("");
+  for (const b of el.dstep.children) b.setAttribute("aria-pressed", String(+b.dataset.step === FR_STEP));
+}
+// The grid again at another step, on what was in the middle of the view:
+// the clip when it's in view, else the time there.
+function fStep(s) {
+  if (s === FR_STEP || !st.fbuilt || st.fdrag) return;
+  const g = el.dfscroll, G = fGeo(), c = fClipY();
+  const inView = c && c.b > g.scrollTop + topRoom() && c.a < g.scrollTop + g.clientHeight;
+  // Not scrolled since the last switch: the time that one kept, or each step's rounding adds up.
+  const mid = st.fmid != null ? st.fmid : inView ? (st.start + st.end) / 2 : G ? fTAt(G, g.scrollTop + (topRoom() + g.clientHeight) / 2) : st.start;
+  if (st.fpop) { st.fpop = false; ActPop.hide(); }
+  st.ftap = null;
+  st.fstep = s;
+  st.fbuilt = false;
+  if (st.fio) st.fio.disconnect();
+  st.fbv = st.fbTw = null;                               // the outline is drawn afresh, not slid across
+  st.fcolsK = null;
+  fBuild();
+  stepDraw();
+  fPaint();
+  fScrollTo(mid);
+  st.fmid = mid;
+  fScrub();
+  st.fplayK = null;
+  st.fUserAt = performance.now();                        // the playhead's border comes back without moving the grid
+  fFollow(st.fplayT);
+  fPump();
+}
+
 function fNone() {
   st.thumbsOff = true;
+  stepDraw();
   if (st.fio) st.fio.disconnect();
   st.fwant = new Set();
   if (dlgTrack()) fSet("lines");
@@ -168,6 +238,7 @@ function fScrollTo(t, where = .5) {
   if (!G) return;
   const y = G.top0 + Math.floor(t / G.per) * G.rowH, g = el.dfscroll;
   st.fAutoUntil = performance.now() + 300;              // not a hand scroll (fFollow)
+  st.fmid = null;                                       // (a step switch sets its own again, fStep)
   g.scrollTop = Math.max(0, where === .5 ? y + G.rowH / 2 - g.clientHeight / 2 : y - g.clientHeight * where);
 }
 // The clip's top and bottom in the grid (its first and last frames' rows),
@@ -180,6 +251,7 @@ function fClipY() {
 }
 function fScrollSmooth(top, smooth = true) {
   const g = el.dfscroll, sm = smooth && !Motion.reduced();
+  st.fmid = null;
   st.fAutoUntil = performance.now() + (sm ? 700 : 300);   // not a hand scroll (fFollow)
   g.scrollTo({top: Math.max(0, top), behavior: sm ? "smooth" : "auto"});
 }
@@ -188,7 +260,7 @@ function fScrub() {
   dJumpBtn();
   const G = fGeo(), g = el.dfscroll;
   if (!G || el.dfscroll.hidden) return;
-  const a = fTAt(G, g.scrollTop + FPAD / 2), b = fTAt(G, g.scrollTop + g.clientHeight);
+  const a = fTAt(G, g.scrollTop + topRoom() / 2), b = fTAt(G, g.scrollTop + g.clientHeight);
   const mid = (a + b) / 2;
   if (st.unset && st.scrub == null && st.thumbS) { st.listT = mid; previewTile(st.thumbS, "No selection ·", Math.round(mid)); }
   if (st.both || !el.win) return;
@@ -535,6 +607,7 @@ function fWireTab(tab) {
 // stopped.
 function fFollow(t) {
   if (!st || !st.fbuilt || !el.dframes) return;
+  st.fplayT = t;
   const g = el.dframes, n = g.children.length;
   // At End exactly: the tile End closes, not the next one.
   const k = t == null || !fv() ? null : Math.max(0, Math.min(n - 1, Math.floor(Math.max(0, Math.min(t, st.end - 1e-3)) / FR_STEP)));
@@ -549,8 +622,9 @@ function fFollow(t) {
   const sc = el.dfscroll, now = performance.now();
   if (!(st.fUserAt && now - st.fUserAt < 3000)) {
     const top = li.offsetTop + el.dframes.offsetTop, bot = top + li.offsetHeight;
-    if (top < sc.scrollTop + FPAD || bot > sc.scrollTop + sc.clientHeight) {
+    if (top < sc.scrollTop + topRoom() || bot > sc.scrollTop + sc.clientHeight) {
       st.fAutoUntil = now + 700;
+      st.fmid = null;
       sc.scrollTo({top: Math.max(0, top - sc.clientHeight / 3), behavior: Motion.reduced() ? "auto" : "smooth"});
     }
   }
@@ -566,10 +640,11 @@ function fSet(view, at) {
   const was = st.fview, wasShown = dlgMode() && (was === "frames" ? !el.dfscroll.hidden : !el.dscroll.hidden);
   let tv = null;
   if (at == null && wasShown && was !== view) {
-    if (was === "frames" && st.fbuilt) { const G = fGeo(), g = el.dfscroll; if (G) tv = fTAt(G, g.scrollTop + (FPAD + g.clientHeight) / 2); }
-    else if (was !== "frames" && dlgData()) { const sc = el.dscroll; tv = tAt(sc.scrollTop + (FPAD + sc.clientHeight) / 2 - el.dwrap.offsetTop, dGeo()); }
+    if (was === "frames" && st.fbuilt) { const G = fGeo(), g = el.dfscroll; if (G) tv = fTAt(G, g.scrollTop + (topRoom() + g.clientHeight) / 2); }
+    else if (was !== "frames" && dlgData()) { const sc = el.dscroll; tv = tAt(sc.scrollTop + (topRoom() + sc.clientHeight) / 2 - el.dwrap.offsetTop, dGeo()); }
   }
   st.fview = view;
+  st.fmid = null;
   if (view !== "frames") st.fghost = null;
   st.ftap = null;
   st.dtapped = null;
@@ -614,13 +689,28 @@ function fAct(t, a) {
 // ▶ Play clip: Find full screen hides the pane, so a pill at the top of
 // Find's card leaves full screen and plays the clip in the same tap. Shown
 // whenever full screen has a clip (opened into it or entered with the
-// button); not while the search field spans the card's top row. Colours
-// inverted from the page.
+// button). On the corner buttons' row, or under the search field while a
+// query is on and the field spans that row (.playlow). Colours inverted from
+// the page.
 function playSync() {
   const b = el && el.dplayBtn;
   if (!b || !b.isConnected) return;
-  const show = FindFull.isOn() && !!st && !!st.d && !st.unset && !st.dsOpen && !st.d.unclippable;
+  const show = FindFull.isOn() && !!st && !!st.d && !st.unset && !st.d.unclippable;
   if (b.hidden === show) b.hidden = !show;
+  playLow(show && el.dpanel.classList.contains("dsopen"));
+}
+// The pill's row under the search field comes or goes. The list and the grid
+// make room for it above their first row, and what's in view stays where it
+// is; at the very top the first row moves clear of the pill instead.
+function playLow(low) {
+  const c = el.dpanel.classList;
+  if (c.contains("playlow") === low) return;
+  const sc = fv() ? el.dfscroll : el.dscroll, at = sc.scrollTop, room = topRoom();
+  c.toggle("playlow", low);
+  st.fAutoUntil = performance.now() + 300;     // not a hand scroll (fFollow)
+  sc.scrollTop = at ? Math.max(0, at + topRoom() - room) : 0;
+  if (c.contains("imgside")) { st.dlistH = 0; fitDlist(); }   // the strip and the list under it move
+  if (fv()) fPaint();
 }
 function playClip() {
   if (!st || st.unset) return;
@@ -761,12 +851,13 @@ function bindFindFrames() {
   fWireTab(el.ftabE);
   if (el.dfullBtn) el.dfullBtn.addEventListener("click", () => FindFull.toggle());
   if (el.dplayBtn) el.dplayBtn.addEventListener("click", playClip);
+  el.dstep.addEventListener("click", e => { const b = e.target.closest("button"); if (b) fStep(+b.dataset.step); });
   // A rotation or resize changes the columns: repaint before times are read off the grid.
   onScreen(window, "resize", () => { if (fv()) { fPaint(); fScrub(); } });
   FindFull.sync();
   el.dfscroll.addEventListener("scroll", () => {
     if (!fv()) return;
-    if (!(st.fAutoUntil && performance.now() < st.fAutoUntil)) st.fUserAt = performance.now();   // by hand, not the preview following
+    if (!(st.fAutoUntil && performance.now() < st.fAutoUntil)) { st.fUserAt = performance.now(); st.fmid = null; }   // by hand, not the preview following
     fScrub();
     if (!st.fraf) st.fraf = requestAnimationFrame(() => { st.fraf = 0; fPump(); });
   }, {passive: true});
@@ -775,7 +866,7 @@ function bindFindFrames() {
     if (!li) return;
     const t = +li.dataset.t;
     if (st.unset) {
-      // The first tap: this frame's 5 s tile.
+      // The first tap: this frame's stretch.
       const end = Math.min(st.dur, t + FR_STEP), start = Math.max(0, Math.min(t, end - FR_STEP));
       firstPick(start, end);
       return;
@@ -786,6 +877,6 @@ function bindFindFrames() {
 }
 
 export {
-  bandDraw, playSync, bandHalves, bandPieces, bindFindFrames, endToRefine, fClipY, fFollow, FindFull, FPAD, fPaint, fScrollSmooth, fScrollTo, fScrub,
-  fSet, fv, gridFl, gridGeo, gridKAt, gridRow
+  bandDraw, playSync, bandHalves, bandPieces, bindFindFrames, endToRefine, fClipY, fFollow, FindFull, fPaint, fScrollSmooth, fScrollTo, fScrub,
+  fSet, fv, gridFl, gridGeo, gridKAt, gridRow, topRoom
 };

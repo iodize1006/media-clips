@@ -1,20 +1,17 @@
 """Routes: health checks and hardware acceleration."""
-import json
 import os
 import re
 import shutil
 import subprocess
 import tempfile
 import threading
-import urllib.error
-import urllib.parse
-import urllib.request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 import auth as AU
 import clipper as c
 import encoders as E
 import index_db as IX
+import servers as MS
 import settings as S
 from fastapi import APIRouter
 from web import common as CM
@@ -74,6 +71,15 @@ def _owner_name(uid):
     return "root" if uid == 0 else f"UID {uid}"
 
 
+def _whose_token():
+    """Where the owner's ID is found: said outright when plex.tv answers.
+    For the log only."""
+    try:
+        return f"PLEX_TOKEN belongs to account {MS.token_account()}: if that token is the server owner's, that's the number."
+    except (OSError, ValueError):
+        return "With PLEX_TOKEN set to the owner's token, this line gives the number. It couldn't be read from plex.tv this time."
+
+
 def start_problems():
     """What stops the app at start: no owner set (or not a number), /config
     or /share missing or not writable, or /clips mounted but not writable
@@ -85,12 +91,11 @@ def start_problems():
     "can't start" page shows (web/setupmode.py); the text names the fix,
     with the values, and goes to the log only."""
     out = []
-    where = "(open yourself in Tautulli → Users; the number after user_id= in the address), in media-clips.env"
     if not c.OWNER_PLEX_ID:
-        out.append(("owner_unset", f"OWNER_PLEX_ID isn't set. Set it to the server owner's Plex account ID {where}."))
+        out.append(("owner_unset", f"OWNER_PLEX_ID isn't set. Set it to the server owner's Plex account ID in media-clips.env. {_whose_token()}"))
     elif not re.fullmatch(r"\d{1,12}", c.OWNER_PLEX_ID):
-        out.append(("owner_not_number", f"OWNER_PLEX_ID must be a number (the server owner's Plex account ID {where}); "
-                    f"it's {c.OWNER_PLEX_ID!r}."))
+        out.append(("owner_not_number", f"OWNER_PLEX_ID must be a number (the server owner's Plex account ID); "
+                    f"it's {c.OWNER_PLEX_ID!r}. {_whose_token()}"))
     uid, gid = os.getuid(), os.getgid()
     for name, path in (("config", S.CONFIG_DIR), ("share", c.SHARE), ("clips", c.CLIPS)):
         if path == c.CLIPS and not os.path.isdir(path):
@@ -119,17 +124,14 @@ def _tautulli():
     e = c.tautulli_check()      # reachable, key accepted, OWNER_PLEX_ID one of its users
     if e:
         raise e
-    d = c.tautulli("get_tautulli_info")
-    return f"Tautulli {d.get('tautulli_version', '?')}"
+    if not MS.tracker():
+        return "not set up: History comes from Plex"
+    return f"Tautulli {MS.tracker_version()}"
 
 
 def _plex():
     # /identity answers without a token; a token check comes with the real calls.
-    req = urllib.request.Request(f"{c.PLEX_URL}/identity",
-                                 headers={"Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=5) as r:
-        mc = json.load(r)["MediaContainer"]
-    return f"Plex {mc.get('version', '?')} at {c.PLEX_URL}"
+    return f"Plex {MS.plex.version()} at {MS.CFG.PLEX_URL}"
 
 
 @router.get("/api/health")

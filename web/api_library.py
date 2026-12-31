@@ -1,13 +1,13 @@
 """Routes: a show, seen marks, a library item, posters."""
 import io
 import urllib.error
-import urllib.parse
-import urllib.request
 from fastapi import Depends, Query
 from fastapi.responses import Response
 from PIL import Image, ImageFilter
 from pydantic import BaseModel, Field
 import clipper as c
+import itemids as ID
+import servers as MS
 import spoilers as SP
 import libaccess as LA
 import seen as SN
@@ -20,19 +20,27 @@ from web import library as LB
 from web import indexwork as IW
 from web import readopen as RO
 from web import api_play as APL
+from web import replaced as RL
 
 
 router = APIRouter()
 
+# One transparent pixel.
+NO_PICTURE = (b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00"
+              b",\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;")
+
 
 def _account_seasons(acct, show_key, seasons):
     """Plex's season list with viewedLeafCount as this account's: the owner's
-    as Plex has it (PLEX_TOKEN is the owner's), anyone else's from their
-    Tautulli plays."""
+    as Plex has it (PLEX_TOKEN is the owner's), anyone else's from their own
+    Plex state or their Tautulli plays, whichever has more."""
     if acct == str(c.OWNER_PLEX_ID):
         return seasons
     watched = LB._tautulli_watched(acct, str(show_key), "grandparent_rating_key").get("seasons", {})
-    return [dict(s, viewedLeafCount=len(watched.get(str(s.get("ratingKey")), ()))) for s in seasons]
+    if WS.enabled():
+        WS.prefetch(acct, [s["ratingKey"] for s in seasons if s.get("ratingKey")])
+    own = lambda s: ((WS.meta(acct, s.get("ratingKey")) if WS.enabled() else None) or {}).get("viewedLeafCount") or 0
+    return [dict(s, viewedLeafCount=max(int(own(s)), len(watched.get(str(s.get("ratingKey")), ())))) for s in seasons]
 
 
 def _furthest(acct, seasons, season, metas):
@@ -114,11 +122,14 @@ def _seen_view(acct, show_key=None, season_key=None, item_key=None):
     """What's marked around one item, for the Mark as seen sheet: the show,
     this season, Seen up to here (the show's one moving point), the item."""
     mk = SN.marks(acct)
-    th = mk.through.get(str(show_key)) if show_key else None
-    return {"show": bool(show_key) and str(show_key) in mk.shows,
-            "season": bool(season_key) and str(season_key) in mk.seasons,
+    keys = [str(k) for k in (show_key, season_key, item_key) if k]
+    metas = PX._metas(keys) if mk.guids and keys else {}
+    guid = lambda k: (metas.get(str(k)) or {}).get("guid")
+    th = mk.through_mark(show_key, guid(show_key)) if show_key else None
+    return {"show": bool(show_key) and bool(mk.show_mark(show_key, guid(show_key))),
+            "season": bool(season_key) and bool(mk.season_mark(season_key, guid(season_key))),
             "through": {"season": th[0], "index": th[1]} if th else None,
-            "item": bool(item_key) and str(item_key) in mk.items}
+            "item": bool(item_key) and bool(mk.item_mark(item_key, guid(item_key)))}
 
 
 @router.get("/api/seen/state")
@@ -135,6 +146,9 @@ def seen_list(acct: str = Depends(AC.account)):
     mk = SN.marks(acct)
     keys = set(mk.shows) | set(mk.seasons) | set(mk.items) | set(mk.through)
     metas = PX._metas(sorted(keys)) if keys else {}
+    gone = keys - set(metas)
+    if gone and RL.follow_quietly(gone):
+        return seen_list(acct)
     out = []
 
     def add(level, rk, **kw):
@@ -182,7 +196,10 @@ def seen_mark(req: SeenMark, acct: str = Depends(AC.account)):
     """Mark as seen / unmark (seen.py). Answers the Show screen's toggles
     when show_key is given. Only touches this account's marks."""
     try:
-        SN.set_mark(acct, req.rating_key, req.level, req.on, req.season, req.index)
+        m = PX._metas([req.rating_key]).get(req.rating_key)
+        if m and req.on:
+            ID.remember([m])           # so the mark outlives this item number
+        SN.set_mark(acct, req.rating_key, req.level, req.on, req.season, req.index, guid=(m or {}).get("guid"))
     except SN.SeenError as e:
         raise c.ClipError(str(e)) from e
     return {"ok": True, "seen": _seen_view(acct, req.show_key, req.season_key, req.item_key)
@@ -209,7 +226,7 @@ def library_item(rating_key: int, lang: str = "eng", acct: str = Depends(AC.acco
 @router.get("/api/poster/{rating_key}")
 def poster(rating_key: int, w: int = Query(160, ge=40, le=600), wide: bool = False,
            blur: bool = False, acct: str = Depends(AC.account)):
-    """Poster through Tautulli's image proxy, so the browser never needs
+    """Poster through the server, so the browser never needs
     the API key or the Plex token. rating_key is an int, so only Plex
     metadata images can be requested. wide=1: a 16:9 box (episode
     thumbnails on the Show screen). blur=1, or a thumbnail the spoiler
@@ -218,17 +235,19 @@ def poster(rating_key: int, w: int = Query(160, ge=40, le=600), wide: bool = Fal
     the server has shown this account (see granted())."""
     if not AC.may_see(acct, "poster", rating_key):
         return Response(status_code=404)
-    q = urllib.parse.urlencode({
-        "apikey": c.TAUTULLI_API_KEY, "cmd": "pms_image_proxy",
-        "img": f"/library/metadata/{rating_key}/thumb", "rating_key": rating_key,
-        "width": w, "height": w * 9 // 16 if wide else w * 3 // 2, "fallback": "art" if wide else "poster"})
     try:
-        with urllib.request.urlopen(f"{c.TAUTULLI_URL}/api/v2?{q}", timeout=10) as r:
-            body, ctype = r.read(), r.headers.get("Content-Type", "image/jpeg")
+        body, ctype = MS.poster(rating_key, w, w * 9 // 16 if wide else w * 3 // 2)
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 404, 500):  # no picture (Plex's resizer answers 500 for one it can't read)
+            # An empty picture, not an error: the page then shows its plain
+            # box rather than the browser's broken-image icon. Not kept long,
+            # as one may be added.
+            return Response(NO_PICTURE, media_type="image/gif", headers={"Cache-Control": "private, max-age=600"})
+        raise c.ClipError(f"poster {rating_key}: Plex answered HTTP {e.code}", status=502, public="Media server unavailable") from e
     except OSError as e:
         raise c.ClipError(f"poster {rating_key}: {e}", status=502) from e
     if not ctype.startswith("image/"):
-        raise c.ClipError(f"poster {rating_key}: Tautulli returned {ctype}", status=502)
+        raise c.ClipError(f"poster {rating_key}: the media server returned {ctype}", status=502)
     forced = str(rating_key) in LB._hidden_art.get(acct, ())
     if blur or forced:
         body, ctype = _blurred(body), "image/jpeg"

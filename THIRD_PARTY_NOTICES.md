@@ -16,6 +16,8 @@ Sources: the Debian packages' sources are at [sources.debian.org](https://source
 | `vainfo` (libva-utils) | MIT | Checking the GPU at start |
 | Fontconfig | MIT-style (HPND) | Fonts for subtitle burn-in |
 | DejaVu fonts (`fonts-dejavu-core`) | Bitstream Vera licence and public domain | Fallback font for burn-in |
+| Noto Sans CJK (`fonts-noto-cjk`) | SIL Open Font License 1.1 | Chinese, Japanese and Korean text in burn-in, GIF captions and attribution |
+| Loma (`fonts-tlwg-loma-otf`) | GPL-2.0-or-later with the font exception | Thai text in the same places |
 
 The base image is [`python:3.12-slim`](https://hub.docker.com/_/python) (Debian), with the Python Software Foundation License for Python and the licences of the Debian packages it contains.
 

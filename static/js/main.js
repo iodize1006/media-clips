@@ -53,6 +53,7 @@ const routes = [
                       ...(q.get("quick") === "1" ? {quick: true} : {}),
                       ...(nb("audio") != null ? {audio: nb("audio")} : {}),
                       ...(q.get("from") === "search" ? {fromSearch: true} : {}),
+                      ...(q.get("from") === "history" ? {fromHistory: true} : {}),
                       ...(q.get("from") === "admin" ? {fromAdmin: true} : {}), prev: from},
                      from.startsWith("#/done/") || q.get("again") === "1");
   }],

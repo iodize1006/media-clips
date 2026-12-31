@@ -20,7 +20,6 @@ session except the public paths in web/access.py. An AUTH_MODE left in the
 environment from an older version is ignored (one log line at start).
 """
 import hashlib
-import json
 import logging
 import os
 import secrets
@@ -32,6 +31,7 @@ import urllib.parse
 import urllib.request
 
 import clipper as c
+import servers as MS
 import settings as S
 
 log = logging.getLogger("uvicorn.error")
@@ -192,15 +192,9 @@ def install_secret():
 # ---------- plex.tv ----------
 
 def _plex_tv(path, method="GET", token=None, data=None):
-    headers = {"Accept": "application/json", "X-Plex-Product": PRODUCT,
-               "X-Plex-Client-Identifier": client_id()}
-    if token:
-        headers["X-Plex-Token"] = token
-    body = urllib.parse.urlencode(data).encode() if data else None
-    req = urllib.request.Request("https://plex.tv" + path, method=method, headers=headers, data=body)
+    cid = client_id()
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            return json.load(r)
+        return MS.plex.tv(path, cid, PRODUCT, method, token, data)
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
@@ -215,13 +209,10 @@ def machine_id():
     """This server's machineIdentifier (cached; it never changes)."""
     global _machine_id
     if _machine_id is None:
-        req = urllib.request.Request(f"{c.PLEX_URL}/identity", headers={
-            "X-Plex-Token": c.PLEX_TOKEN, "Accept": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=10) as r:
-                _machine_id = json.load(r)["MediaContainer"]["machineIdentifier"]
+            _machine_id = MS.machine_id()
         except (OSError, ValueError, KeyError, TypeError) as e:
-            log.warning("auth: can't read the media server's identity at %s: %s", c.PLEX_URL, e)
+            log.warning("auth: can't read the media server's identity at %s: %s", MS.CFG.PLEX_URL, e)
             raise AuthError("Can't reach the media server. Try again.", status=502)
     return _machine_id
 
@@ -301,7 +292,7 @@ def poll_pin(pre, ip=None, user_agent=None):
         if not _has_access(token, owner=is_owner_id):
             if is_owner_id:
                 log.warning("auth: %s (%s) is OWNER_PLEX_ID, but plex.tv doesn't list this server as that "
-                            "account's own. Check OWNER_PLEX_ID (Tautulli → Users → the server owner's row → User ID).",
+                            "account's own. Check OWNER_PLEX_ID and PLEX_TOKEN are the server owner's.",
                             name, plex_id)
             else:
                 log.info("auth: %s (%s) has no access to this server", name, plex_id)
@@ -426,7 +417,7 @@ RECHECK_GRACE = 2 * 24 * 3600       # accounts first seen this recently aren't s
 
 def recheck(shared_ids):
     """Signs out everyone (not the admin) whose account isn't in shared_ids,
-    the server's own list of who it's shared with (Tautulli get_users).
+    the server's own list of who it's shared with (plex.tv).
     Not a block: if they're shared with again, they can sign in again (the
     sign-in checks access itself). Returns the IDs signed out. An empty
     list is refused: a broken lookup must not sign everyone out."""
@@ -441,7 +432,7 @@ def recheck(shared_ids):
             if pid == c.OWNER_PLEX_ID or pid in shared:
                 con.execute("UPDATE users SET last_check = ? WHERE plex_id = ?", (now, pid))
             elif r["first_seen"] > now - RECHECK_GRACE:
-                continue        # newly shared: Tautulli may not have imported them yet (sign-in checked plex.tv)
+                continue        # newly shared: the list may be a moment behind (the sign-in checked access itself)
             elif con.execute("DELETE FROM sessions WHERE plex_id = ?", (pid,)).rowcount:
                 out.append(pid)
         con.commit()

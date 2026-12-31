@@ -1,6 +1,6 @@
 // Media Clips: Clip screen, Find: the lines view (wiring, list, box, tapping, dragging) and stills.
 
-import {endToRefine, fClipY, FindFull, FPAD, fPaint, fScrollSmooth, fScrollTo, fScrub, fSet, fv, playSync} from "./frames.js";   // load order
+import {endToRefine, fClipY, FindFull, fPaint, fScrollSmooth, fScrollTo, fScrub, fSet, fv, playSync, topRoom} from "./frames.js";   // load order
 import {$app, ActPop, Bubble, esc} from "../core.js";
 import {OUT_OF_SYNC, TrackPick} from "../trackpick.js";
 import {Me} from "../account.js";
@@ -38,7 +38,7 @@ function bindDialogue() {
   dview = null;                            // per screen (otherwise a form left open on leaving survives into the next)
   dviewNav = {pushed: false, skip: false};
   for (const id of ["dvoices", "dsearchRow", "dsearchBtn", "dfloat", "dbody", "djumpUp", "djumpDown", "dpanel", "dinfoTop", "dinfoRep", "dinfoMain", "dinfoSub", "dinfoBtn", "dinfoPop", "dq", "dqx", "dcount", "dprev", "dnext", "dnone", "dscroll",
-                    "dstate", "dwrap", "dlist", "dbox", "tabS", "tabE", "dframesBtn", "dswitch", "dswIc", "dswWord", "swPop", "dfscroll", "dframes", "dfullBtn", "dplayBtn", "dfsel", "dfghost", "ftabS", "ftabE"]) {
+                    "dstate", "dwrap", "dlist", "dbox", "tabS", "tabE", "dframesBtn", "dswitch", "dswIc", "dswWord", "dstep", "swPop", "dfscroll", "dframes", "dfullBtn", "dplayBtn", "dfsel", "dfghost", "ftabS", "ftabE"]) {
     el[id] = document.getElementById(id);
   }
   el.modeseg.addEventListener("click", e => {
@@ -344,16 +344,18 @@ function dGoClip(smooth = true) {
     // The whole clip centred when it fits, else the edge last touched (as the lines do).
     const r = fClipY(), g = el.dfscroll;
     if (!r) return;
-    const h = g.clientHeight - FPAD;
-    fScrollSmooth(r.b - r.a <= h - 24 ? (r.a + r.b) / 2 - g.clientHeight / 2 - FPAD / 2
-      : st.lastTouch === "start" ? r.a - FPAD : r.b - g.clientHeight + 24, smooth);
+    const room = topRoom(), h = g.clientHeight - room;
+    fScrollSmooth(r.b - r.a <= h - 24 ? (r.a + r.b) / 2 - g.clientHeight / 2 - room / 2
+      : st.lastTouch === "start" ? r.a - room : r.b - g.clientHeight + 24, smooth);
     return;
   }
   if (!dlgData()) return;
   const rows = dGeo(), a = yAt(st.start, rows), b = yAt(st.end, rows, true);
   const sc = el.dscroll, off = el.dwrap.offsetTop, h = sc.clientHeight;
-  const top = b - a <= h - 48 ? off + (a + b) / 2 - h / 2
-    : st.lastTouch === "start" ? off + a - 24 : off + b - h + 24;
+  // ▶ Play clip under the search field: centred, or its start placed, below it.
+  const room = el.dpanel.classList.contains("playlow") ? topRoom() : 0;
+  const top = b - a <= h - room - 48 ? off + (a + b) / 2 - (h + room) / 2
+    : st.lastTouch === "start" ? off + a - 24 - room : off + b - h + 24;
   sc.scrollTo({top: Math.max(0, top), behavior: smooth && !Motion.reduced() ? "smooth" : "auto"});
 }
 
@@ -397,11 +399,11 @@ function dJumpTo_(to) {
   if (fv()) {
     const r = fClipY(), g = el.dfscroll;
     if (!r) return;
-    fScrollSmooth(to === "start" ? r.a - FPAD : r.b - g.clientHeight + 24);
+    fScrollSmooth(to === "start" ? r.a - topRoom() : r.b - g.clientHeight + 24);
     return;
   }
   const rows = dGeo(), sc = el.dscroll, off = el.dwrap.offsetTop, h = sc.clientHeight;
-  const top = to === "start" ? off + yAt(st.start, rows) - 56 : off + yAt(st.end, rows, true) - h + 56;
+  const top = to === "start" ? off + yAt(st.start, rows) - topRoom() : off + yAt(st.end, rows, true) - h + 56;
   sc.scrollTo({top: Math.max(0, top), behavior: Motion.reduced() ? "auto" : "smooth"});
 }
 

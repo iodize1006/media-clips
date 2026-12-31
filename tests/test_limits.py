@@ -7,6 +7,7 @@ import unittest
 from unittest import mock
 
 from test_search_api import HAVE_HTTPX, setup_app
+import servers as MS  # noqa: E402
 
 H = {"X-Media-Clips": "1"}
 FRIEND = "222"
@@ -342,16 +343,31 @@ class Limits(unittest.TestCase):
                     (FRIEND, now, now))
         con.execute("UPDATE users SET first_seen = ? WHERE plex_id = ?", (now - 7 * 86400, FRIEND))
         con.commit(); con.close()
-        rows = [{"user_id": 1, "is_active": 1}, {"user_id": 222, "is_active": 0}]
-        with mock.patch.object(self.app.c, "tautulli", return_value=rows):
+        shared = lambda **kw: mock.patch.object(MS, "shared_with", **kw)
+        ident = mock.patch.object(self.AU, "machine_id", return_value="abc")
+        ident.start()
+        self.addCleanup(ident.stop)
+        with shared(return_value={"1": "tok"}):
             out = self.app.AC.access_recheck_once()
         self.assertIn(FRIEND, out)
         self.assertNotIn("1", out)
-        # Tautulli down or an empty list: nobody signed out.
-        with mock.patch.object(self.app.c, "tautulli", return_value=[]):
+        # plex.tv down, or an answer that isn't the list: nobody signed out.
+        with shared(side_effect=ValueError("not the list")):
             self.assertIsNone(self.app.AC.access_recheck_once())
-        with mock.patch.object(self.app.c, "tautulli", side_effect=self.app.c.ClipError("down")):
+        with shared(side_effect=OSError("down")):
             self.assertIsNone(self.app.AC.access_recheck_once())
+
+    def test_the_last_person_unshared_is_signed_out(self):
+        """plex.tv's list is then empty and says so."""
+        now = time.time()
+        con = self.AU._connect()
+        con.execute("INSERT OR REPLACE INTO sessions (id_hash, plex_id, created, last_seen) VALUES ('s2', ?, ?, ?)",
+                    (FRIEND, now, now))
+        con.execute("UPDATE users SET first_seen = ? WHERE plex_id = ?", (now - 7 * 86400, FRIEND))
+        con.commit(); con.close()
+        with mock.patch.object(self.AU, "machine_id", return_value="abc"), \
+                mock.patch.object(MS, "shared_with", return_value={}):
+            self.assertIn(FRIEND, self.app.AC.access_recheck_once())
 
     def test_new_user_has_grace(self):
         now = time.time()
@@ -387,7 +403,7 @@ class Limits(unittest.TestCase):
                 {"row_id": 2, "rating_key": 999, "media_type": "movie", "title": "Gone", "date": int(T.time())}]
         self.app.PX._md_cache.clear()
         self.app.PX._removed_off_until[0] = 0.0   # an earlier test's failed media-server call pauses the check for 60 s
-        with mock.patch.object(self.app.c, "tautulli", return_value={"data": rows, "recordsFiltered": 2}):
+        with mock.patch.object(MS.tautulli, "call", return_value={"data": rows, "recordsFiltered": 2}):
             d = self.cl.get("/api/history").json()
         by = {r["rating_key"]: r["removed"] for r in d["rows"]}
         self.assertEqual(by, {700: False, 999: True})
@@ -414,7 +430,7 @@ class Limits(unittest.TestCase):
         ep[-1]["date"] = now - 400 * 86400
         calls = []
         self.app.PX._md_cache.clear()
-        with mock.patch.object(self.app.c, "tautulli", side_effect=self.fake_history(mv, ep, calls)):
+        with mock.patch.object(MS.tautulli, "call", side_effect=self.fake_history(mv, ep, calls)):
             d1 = self.cl.get("/api/history").json()
             d2 = self.cl.get("/api/history", params={"after": d1["next"]}).json()
         ids = [r["row_id"] for r in d1["rows"] + d2["rows"]]
@@ -426,7 +442,7 @@ class Limits(unittest.TestCase):
     def test_history_kind_is_one_stream(self):
         calls = []
         self.app.PX._md_cache.clear()
-        with mock.patch.object(self.app.c, "tautulli", side_effect=self.fake_history([], [], calls)):
+        with mock.patch.object(MS.tautulli, "call", side_effect=self.fake_history([], [], calls)):
             d = self.cl.get("/api/history", params={"kind": "movie"}).json()
         self.assertEqual((d["rows"], d["next"], calls), ([], None, [("movie", 0)]))
         self.assertEqual(self.cl.get("/api/history", params={"after": "x,1"}).status_code, 400)

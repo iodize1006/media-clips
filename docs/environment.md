@@ -1,6 +1,6 @@
 # Environment variables
 
-Every variable Media Clips reads from `media-clips.env` (the compose file's `env_file:`). Only the five required ones are in the template; add any other line yourself. Recreate the container after a change: `docker compose up -d media-clips`.
+Every variable Media Clips reads from `media-clips.env` (the compose file's `env_file:`). Only the required ones and Tautulli's are in the template; add any other line yourself. Recreate the container after a change: `docker compose up -d media-clips`.
 
 ## Required
 
@@ -8,14 +8,14 @@ Every variable Media Clips reads from `media-clips.env` (the compose file's `env
 |---|---|
 | `PLEX_URL` | Plex's address as the container reaches it: the container name and Plex's own port on a shared Docker network (`http://plex:32400`, not a port mapped on the host), otherwise the server's IP (`http://192.168.1.10:32400`) |
 | `PLEX_TOKEN` | A [Plex token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/) for the server owner's account |
-| `TAUTULLI_URL` | Tautulli's address, the same way (`http://tautulli:8181`: its own port, 8181) |
-| `TAUTULLI_API_KEY` | Tautulli → Settings → Web Interface → API key |
-| `OWNER_PLEX_ID` | The server owner's Plex account ID: open yourself in Tautulli → Users; it's the number after `user_id=` in the address. This account gets `/admin`, Keep in vault and no limits |
+| `OWNER_PLEX_ID` | The server owner's Plex account ID. Start once with it empty and the container's log names the number (`docker logs media-clips`), or open yourself in Tautulli → Users: it's the number after `user_id=` in the address. This account gets `/admin`, Keep in vault and no limits |
 
 ## Optional
 
 | Variable | Default | What it does |
 |---|---|---|
+| `TAUTULLI_URL` | | Tautulli's address, the same way as Plex's (`http://tautulli:8181`: its own port, 8181). Set both of Tautulli's lines or neither (a key alone uses that address). Adds every play to History, with the tracks it used |
+| `TAUTULLI_API_KEY` | | Tautulli → Settings → Web Interface → API key |
 | `OUTPUT_CODEC` | `h264` | Kept clips: `h264` or `hevc` |
 | `SHARE_CODEC` | `h264` | Temporary clips: `h264` plays everywhere |
 | `INDEX_LANG` | `eng` | The dialogue index's language |
@@ -25,6 +25,7 @@ Every variable Media Clips reads from `media-clips.env` (the compose file's `env
 | `PUBLIC_URL` | | This app's address (`https://clips.example.com`), removed from diagnostics files |
 | `LOG_FILE` | `1` | `0`: no log file in `/config/logs`, the container log only |
 | `PORT` | `2547` | The port inside the container. A clash on the host is fixed in compose's `ports:` line instead |
+| `APP_VARIANT` | | For a second copy of the app beside your main one: `dev` or `demo` gives it its own name and home screen icon. Install it on a phone after setting this; an app installed earlier keeps the old name and icon until its browser updates it |
 | `MEDIA_ROOTS` | | Replaces the list of allowed media folders, which is read from Plex's movie and show libraries. Colon-separated paths inside the container (`/data/movies:/data/tv`). Not needed for more than one library: mount each folder in compose |
 
 ## `/admin` settings at the first start

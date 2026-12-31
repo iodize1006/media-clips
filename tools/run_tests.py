@@ -28,6 +28,9 @@ import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Most tests are of a server with Tautulli; its answers are the tests' own.
+# (test_plex_history has one without.)
+os.environ.setdefault("TAUTULLI_API_KEY", "test")
 
 
 def missing_tools():

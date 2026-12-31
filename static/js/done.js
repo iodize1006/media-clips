@@ -447,7 +447,7 @@ const Done = (() => {
                       aspect: () => { const v = pic(); const w = v && (v.videoWidth || v.naturalWidth), h = v && (v.videoHeight || v.naturalHeight); return w && h ? w / h : 16 / 9; }};
     }
     wireDownload(job);
-    wireCopy(job);
+    wireCopy("copyBtn", job.share_text || job.title);
     wireRename(me, job);
     const sb = document.getElementById("smallBtn");
     if (sb) sb.addEventListener("click", () => openSmaller(me, job));
@@ -554,11 +554,10 @@ const Done = (() => {
 
   // ----- Text: the attribution line, for pasting under the clip in a chat
   // (sharing the text with the file isn't reliable: many share targets drop it) -----
-  function wireCopy(job) {
-    const b = document.getElementById("copyBtn");
+  function wireCopy(id, text) {
+    const b = document.getElementById(id);
     let t = 0;
     b.addEventListener("click", async () => {
-      const text = job.share_text || job.title;
       let ok = false;
       try { await navigator.clipboard.writeText(text); ok = true; } catch {
         // No clipboard API (plain http): execCommand.
@@ -667,7 +666,7 @@ const Done = (() => {
 
   // A still of the source at t, from the Done route's tail (row, now or lib).
   function stillUrl(me, t) {
-    const [kind, a, b] = (me.back || "").split("/");
+    const [kind, a, b] = (me.back || "").split("?")[0].split("/");      // without ?from=…
     const p = kind === "now" ? {session_key: decodeURIComponent(a)}
       : kind === "lib" ? {library_key: a} : {row_id: a, rating_key: b};
     return `/api/still?${new URLSearchParams({t, ...p})}`;

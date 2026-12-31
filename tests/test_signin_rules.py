@@ -15,6 +15,7 @@ os.environ.setdefault("SETTINGS_DB", os.path.join(_tmp, "media-clips.db"))
 os.environ.setdefault("OWNER_PLEX_ID", "111")
 
 import auth as AU  # noqa: E402
+from servers import config as CFG  # noqa: E402
 import test_auth as TA  # noqa: E402
 from web import access as AC  # noqa: E402
 
@@ -235,7 +236,7 @@ class OverTheWire(unittest.TestCase):
         cl = self.TestClient(self.APP.app, base_url="https://clips.test")
         self.assertEqual(cl.post("/api/auth/pin", headers=H).status_code, 200)
         self.plex.approve(TA.ADMIN)
-        with mock.patch.object(AU, "_machine_id", None), mock.patch.object(AU.c, "PLEX_URL", "http://127.0.0.1:9"):
+        with mock.patch.object(AU, "_machine_id", None), mock.patch.object(CFG, "PLEX_URL", "http://127.0.0.1:9"):
             self.patches[1].stop()                       # the real machine_id, with the server unreachable
             try:
                 r = cl.get("/api/auth/pin")

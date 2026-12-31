@@ -18,13 +18,14 @@ import tempfile
 from datetime import datetime
 
 import clipper as c
+import servers as MS
 
 
 def find_history_row(row_id):
     """get_stream_data has no rating_key, so find the row in history.
     The app gets rating_key from the History screen instead."""
     for start in range(0, 5000, 500):
-        page = c.tautulli("get_history", user_id=c.OWNER_PLEX_ID, grouping=0,
+        page = MS.plays(user_id=c.OWNER_PLEX_ID, grouping=0,
                           start=start, length=500)["data"]
         for r in page:
             if str(r["row_id"]) == str(row_id):
